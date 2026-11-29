@@ -570,7 +570,7 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
         bar.setPadding(padH, 0, padH, 0);
     }
 
-    void updateInlineTimeLabels(int posMs, int durMs) {
+    public void updateInlineTimeLabels(int posMs, int durMs) {
         if (elapsedLabel != null) {
             elapsedLabel.setText(PlaybackController.formatTime(Math.max(0, posMs)));
         }
@@ -582,38 +582,33 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
     // ---- InlineSwipeSeekHelper.Host (stable injection points only) ----
 
     @Override
-    MainActivity a() {
+    public MainActivity a() {
         return a;
     }
 
     @Override
-    MoviePlayer player() {
+    public MoviePlayer player() {
         return player;
     }
 
     @Override
-    boolean isPrepared() {
+    public boolean isPrepared() {
         return prepared;
     }
 
     @Override
-    boolean isClosed() {
-        return closed;
-    }
-
-    @Override
-    boolean isLive() {
+    public boolean isLive() {
         Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
         return ep != null && ep.media != null && ep.media.optBoolean("live");
     }
 
     @Override
-    SeekBar seekBar() {
+    public SeekBar seekBar() {
         return seekBar;
     }
 
     @Override
-    void applyUserSeek(int posMs, int durMs) {
+    public void applyUserSeek(int posMs, int durMs) {
         lastKnownPosMs = posMs;
         lastKnownDurMs = durMs;
         userSeeking = false;
@@ -785,7 +780,7 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
         }
     }
 
-    boolean isClosed() {
+    public boolean isClosed() {
         return closed;
     }
 
@@ -1204,7 +1199,7 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
         return false;
     }
 
-    void togglePlayPause() {
+    public void togglePlayPause() {
         if (player == null || !prepared) return;
         if (player.isPlaying()) {
             player.pause();
