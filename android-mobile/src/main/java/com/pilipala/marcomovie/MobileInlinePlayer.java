@@ -726,8 +726,8 @@ final class MobileInlinePlayer {
                     // Disallow intercept at every level up the parent chain so the
                     // detail scroll container cannot steal horizontal swipe events.
                     ViewParent p = v.getParent();
-                    while (p != null && p instanceof View) {
-                        ((View)p).requestDisallowInterceptTouchEvent(true);
+                    while (p != null && p instanceof ViewGroup) {
+                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(true);
                         p = p.getParent();
                     }
                 }
@@ -772,8 +772,8 @@ final class MobileInlinePlayer {
             case MotionEvent.ACTION_UP:
                 if (v.getParent() != null) {
                     ViewParent p = v.getParent();
-                    while (p != null && p instanceof View) {
-                        ((View)p).requestDisallowInterceptTouchEvent(false);
+                    while (p != null && p instanceof ViewGroup) {
+                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(false);
                         p = p.getParent();
                     }
                 }
@@ -794,8 +794,8 @@ final class MobileInlinePlayer {
             case MotionEvent.ACTION_CANCEL:
                 if (v.getParent() != null) {
                     ViewParent p = v.getParent();
-                    while (p != null && p instanceof View) {
-                        ((View)p).requestDisallowInterceptTouchEvent(false);
+                    while (p != null && p instanceof ViewGroup) {
+                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(false);
                         p = p.getParent();
                     }
                 }
