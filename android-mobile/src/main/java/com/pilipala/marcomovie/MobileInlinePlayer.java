@@ -721,6 +721,9 @@ final class MobileInlinePlayer {
                 gestureDownY = event.getY();
                 gestureSeeking = false;
                 gestureTarget = gestureStartPos;
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 if (player != null && prepared) {
                     gestureStartPos = player.getCurrentPosition();
                     gestureDur = player.getDuration();
@@ -760,6 +763,9 @@ final class MobileInlinePlayer {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
                 if (gestureSeeking) {
                     if (player != null && prepared) {
                         player.seekTo((int) gestureTarget);
@@ -775,6 +781,9 @@ final class MobileInlinePlayer {
                 gestureSeeking = false;
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
                 if (seekHint != null) {
                     seekHint.setVisibility(View.GONE);
                 }
