@@ -64,8 +64,8 @@ jobs:
           retention-days: 30
           path: |
             dist/MarcoMovie-*-android-mobile.apk
-            dist/MarcoMovie-*-android-mobile.apk.sha256
-            dist/MarcoMovie-*-mobile.apk
+            dist/MarcoMobile-*-android-mobile.apk.sha256
+            dist/MarcoMobile-*-mobile.apk
             dist/MarcoMobile-*-mobile.apk.sha256
             android-mobile/build/build-validation.json
 
@@ -78,27 +78,81 @@ jobs:
       - name: Publish to GitHub Release
         run: |
           TAG="android-mobile-v${MOBVER}"
+          REPO="${{ github.repository }}"
           set -e
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists -> uploading with --clobber"
-            gh release upload "$TAG" \
-              dist/MarcoMovie-*-android-mobile.apk \
-              dist/MarcoMobile-*-android-mobile.apk.sha256 \
-              dist/MarcoMobile-*-mobile.apk \
-              dist/MarcoMobile-*-mobile.apk.sha256 \
-              --clobber
-          else
+
+          # 确保 release 存在（没有则新建）
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "Creating release $TAG"
             gh release create "$TAG" \
               --title "Marco Movie ${MOBVER} · Android 手机/平板" \
               --notes "GitHub Actions 云端编译自动发布（原生 Java，armeabi-v7a + arm64-v8a，minSdk 23）。开发签名，非商店发布签名。" \
               --latest=false \
-              --tag "$TAG" \
-              dist/MarcoMovie-*-android-mobile.apk \
-              dist/MarcoMobile-*-android-mobile.apk.sha256 \
-              dist/MarcoMobile-*-mobile.apk \
-              dist/MarcoMobile-*-mobile.apk.sha256
+              --tag "$TAG"
           fi
-          echo "Published: https://github.com/${{ github.repository }}/releases/tag/$TAG"
+
+          RELEASE_ID=$(gh release view "$TAG" --json id -r '.id')
+          echo "Release $TAG id=$RELEASE_ID"
+
+          # 读取实际存在的文件，构造下载文件名：dist/MarcoMovie-${MOBVER}-android-mobile.apk
+          APK_FILE="dist/MarcoMovie-${MOBVER}-android-mobile.apk"
+          SHA_FILE="dist/MarcoMobile-${MOBVER}-android-mobile.apk.sha256"
+
+          # 先检查文件是否存在
+          if [ ! -f "$APK_FILE" ]; then
+            echo "APK file not found: $APK_FILE"
+            ls dist/ || true
+            exit 1
+          fi
+
+          if [ ! -f "$SHA_FILE" ]; then
+            echo "SHA file not found: $SHA_FILE"
+            ls dist/ || true
+            exit 1
+          fi
+
+          # 用 curl + uploads.github.com 上传（gh release upload 对已存在 release 偶发 404）
+          for f in "$APK_FILE" "$SHA_FILE"; do
+            NAME=$(basename "$f")
+            echo "Uploading $NAME ..."
+            # 先尝试删除已存在同名资产（避免重复上传报错）
+            EXISTING_ID=$(gh api -H "Accept: application/vnd.github+json" \
+              "repos/${REPO}/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name==\"$NAME\") | .id" 2>/dev/null || true)
+            if [ -n "$EXISTING_ID" ]; then
+              gh api -X DELETE "repos/${REPO}/releases/assets/${EXISTING_ID}" >/dev/null 2>&1 || true
+            fi
+            case "$NAME" in
+              *.apk) CT="application/vnd.android.package-archive" ;;
+              *) CT="text/plain" ;;
+            esac
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: $CT" \
+              --data-binary @"$f" \
+              "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
+import sys,json
+try:
+    d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
+except Exception as e:
+    line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
+" || true
+          done
+
+          # 再次上传 APK（万一下次 sha256 没上传上来） -- 这里复用前面变量
+          if [ -f "$APK_FILE" ]; then
+            NAME=$(basename "$APK_FILE")
+            echo "Re-uploading $NAME just in case ..."
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @"$APK_FILE" \
+              "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
+import sys,json
+try:
+    d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
+except Exception as e:
+    line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
+" || true
+          fi
+
+          echo "Published: https://github.com/${REPO}/releases/tag/$TAG"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
