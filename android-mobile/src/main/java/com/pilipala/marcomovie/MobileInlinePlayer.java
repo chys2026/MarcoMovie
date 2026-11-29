@@ -93,7 +93,6 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
     private final TextView elapsedLabel;
     private final TextView totalLabel;
     private final SeekBar seekBar;
-
     private final InlineSwipeSeekHelper swipeHelper;
 
     private boolean centerPlayShown;
@@ -580,6 +579,46 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
         }
     }
 
+    // ---- InlineSwipeSeekHelper.Host (stable injection points only) ----
+
+    @Override
+    MainActivity a() {
+        return a;
+    }
+
+    @Override
+    MoviePlayer player() {
+        return player;
+    }
+
+    @Override
+    boolean isPrepared() {
+        return prepared;
+    }
+
+    @Override
+    boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    boolean isLive() {
+        Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
+        return ep != null && ep.media != null && ep.media.optBoolean("live");
+    }
+
+    @Override
+    SeekBar seekBar() {
+        return seekBar;
+    }
+
+    @Override
+    void applyUserSeek(int posMs, int durMs) {
+        lastKnownPosMs = posMs;
+        lastKnownDurMs = durMs;
+        userSeeking = false;
+    }
+
     private static void snapInlineVisibility(View view, boolean show) {
         view.animate().withEndAction(null).cancel();
         view.setAlpha(1f);
@@ -631,46 +670,6 @@ final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
         } else {
             snapInlineVisibility(nextEpBtn, show);
         }
-    }
-
-    // ---- InlineSwipeSeekHelper.Host (stable injection points only) ----
-
-    @Override
-    MainActivity a() {
-        return a;
-    }
-
-    @Override
-    MoviePlayer player() {
-        return player;
-    }
-
-    @Override
-    boolean isPrepared() {
-        return prepared;
-    }
-
-    @Override
-    boolean isClosed() {
-        return closed;
-    }
-
-    @Override
-    boolean isLive() {
-        Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
-        return ep != null && ep.media != null && ep.media.optBoolean("live");
-    }
-
-    @Override
-    SeekBar seekBar() {
-        return seekBar;
-    }
-
-    @Override
-    void applyUserSeek(int posMs, int durMs) {
-        lastKnownPosMs = posMs;
-        lastKnownDurMs = durMs;
-        userSeeking = false;
     }
 
     private void retryInlineLoad() {
