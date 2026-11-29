@@ -40,12 +40,17 @@ jobs:
         with:
           packages: 'platform-tools build-tools;35.0.0 ndk;28.2.13676358'
 
+      - name: Configure release signing (only when release=true)
+        if: ${{ inputs.release == true }}
+        run: |
+          {
+            echo "MARCOMOVIE_RELEASE=1"
+            echo "MARCOMOVIE_SIGNING_KEY=${{ secrets.MARCOMOVIE_SIGNING_KEY }}"
+            echo "MARCOMOVIE_KEY_PASSWORD=${{ secrets.MARCOMOVIE_KEY_PASSWORD }}"
+            echo "MARCOMOVIE_EXPECTED_SIGNER_SHA256=${{ secrets.MARCOMOVIE_EXPECTED_SIGNER_SHA256 }}"
+          } >> "$GITHUB_ENV"
+
       - name: Build standalone Android Mobile APK
-        env:
-          MARCOMOVIE_RELEASE: ${{ inputs.release && '1' || '' }}
-          MARCOMOVIE_SIGNING_KEY: ${{ secrets.MARCOMOVIE_SIGNING_KEY }}
-          MARCOMOVIE_KEY_PASSWORD: ${{ secrets.MARCOMOVIE_KEY_PASSWORD }}
-          MARCOMOVIE_EXPECTED_SIGNER_SHA256: ${{ secrets.MARCOMOVIE_EXPECTED_SIGNER_SHA256 }}
         run: |
           export MARCOMOVIE_BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
