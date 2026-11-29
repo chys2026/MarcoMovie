@@ -749,11 +749,11 @@ final class MobileInlinePlayer {
                     if (seekBar != null) {
                         seekBar.setProgress((int) gestureTarget);
                     }
-                    updateInlineTimeLabels((int) gestureTarget, gestureDur);
+                    updateInlineTimeLabels((int) gestureTarget, (int) gestureDur);
                     if (seekHint != null) {
                         seekHint.setText(
                                 (dx >= 0 ? "快进 " : "快退 ")
-                                        + PlaybackController.formatTime(gestureTarget)
+                                        + PlaybackController.formatTime((int) gestureTarget)
                                         + " · 松手跳转");
                         seekHint.setVisibility(View.VISIBLE);
                     }
