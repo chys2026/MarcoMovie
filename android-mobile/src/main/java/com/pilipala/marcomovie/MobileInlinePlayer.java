@@ -391,9 +391,9 @@ final class MobileInlinePlayer {
                 buildInlineIconButton(
                         activity,
                         MobileIcons.IC_REWIND_15,
-                        16f,
+                        18f,
                         "快退 15 秒",
-                        0x00000000,
+                        0x40000000,
                         () -> seekInlineBy(-15000));
         rewindBtn.setVisibility(View.GONE);
         bottomBar.addView(
@@ -403,9 +403,9 @@ final class MobileInlinePlayer {
                 buildInlineIconButton(
                         activity,
                         MobileIcons.IC_FORWARD_15,
-                        16f,
+                        18f,
                         "快进 15 秒",
-                        0x00000000,
+                        0x40000000,
                         () -> seekInlineBy(15000));
         forwardBtn.setVisibility(View.GONE);
         bottomBar.addView(
@@ -663,15 +663,9 @@ final class MobileInlinePlayer {
             return;
         }
         seekBtnsShown = show;
-        if (UiCompat.isAttached(rewindBtn)) {
-            MobileMotion.crossfadeVisibility(
-                    rewindBtn, show, 0f, 0.92f, MotionTokens.DURATION_FAST_MS, true);
-            MobileMotion.crossfadeVisibility(
-                    forwardBtn, show, 0f, 0.92f, MotionTokens.DURATION_FAST_MS, true);
-        } else {
-            snapInlineVisibility(rewindBtn, show);
-            snapInlineVisibility(forwardBtn, show);
-        }
+        int vis = show ? View.VISIBLE : View.GONE;
+        rewindBtn.setVisibility(vis);
+        forwardBtn.setVisibility(vis);
     }
 
     private void seekInlineBy(int deltaMs) {
