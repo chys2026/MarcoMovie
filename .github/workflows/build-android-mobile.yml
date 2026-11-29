@@ -66,7 +66,7 @@ jobs:
             dist/MarcoMovie-*-android-mobile.apk
             dist/MarcoMovie-*-android-mobile.apk.sha256
             dist/MarcoMovie-*-mobile.apk
-            dist/MarcoMovie-*-mobile.apk.sha256
+            dist/MarcoMobile-*-mobile.apk.sha256
             android-mobile/build/build-validation.json
 
       - name: Read built version
@@ -76,50 +76,29 @@ jobs:
           echo "Built android-mobile v$VER -> will publish to release android-mobile-v$VER"
 
       - name: Publish to GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="android-mobile-v${MOBVER}"
-          REPO="${{ github.repository }}"
           set -e
-
-          # 确保 release 存在（没有则新建，有则直接用）
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists -> uploading with --clobber"
+            gh release upload "$TAG" \
+              dist/MarcoMovie-*-android-mobile.apk \
+              dist/MarcoMobile-*-android-mobile.apk.sha256 \
+              dist/MarcoMobile-*-mobile.apk \
+              dist/MarcoMobile-*-mobile.apk.sha256 \
+              --clobber
+          else
             echo "Creating release $TAG"
             gh release create "$TAG" \
               --title "Marco Movie ${MOBVER} · Android 手机/平板" \
               --notes "GitHub Actions 云端编译自动发布（原生 Java，armeabi-v7a + arm64-v8a，minSdk 23）。开发签名，非商店发布签名。" \
               --latest=false \
-              --tag "$TAG"
+              --tag "$TAG" \
+              dist/MarcoMovie-*-android-mobile.apk \
+              dist/MarcoMobile-*-android-mobile.apk.sha256 \
+              dist/MarcoMobile-*-mobile.apk \
+              dist/MarcoMobile-*-mobile.apk.sha256
           fi
-
-          RELEASE_ID=$(gh release view "$TAG" --json id -r '.id')
-          echo "Release $TAG id=$RELEASE_ID"
-
-          # 直接用 uploads.github.com 上传（gh release upload 对已存在 release 的 uploads 端点偶发 404）
-          for f in dist/MarcoMovie-*-android-mobile.apk dist/MarcoMovie-*-android-mobile.apk.sha256 dist/MarcoMovie-*-mobile.apk dist/MarcoMovie-*-mobile.apk.sha256; do
-            [ -f "$f" ] || continue
-            NAME=$(basename "$f")
-            # 已存在同名资产则先删除（实现 --clobber 语义）
-            EXISTING_ID=$(gh api -H "Accept: application/vnd.github+json" \
-              "repos/${REPO}/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name==\"$NAME\") | .id" 2>/dev/null || true)
-            if [ -n "$EXISTING_ID" ]; then
-              gh api -X DELETE "repos/${REPO}/releases/assets/${EXISTING_ID}" >/dev/null 2>&1 || true
-            fi
-            case "$NAME" in
-              *.apk) CT="application/vnd.android.package-archive" ;;
-              *) CT="text/plain" ;;
-            esac
-            echo "Uploading $NAME ..."
-            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Content-Type: $CT" \
-              --data-binary @"$f" \
-              "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
-import sys,json
-try:
-    d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
-except Exception:
-    line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
-" || true
-          done
-          echo "Published: https://github.com/${REPO}/releases/tag/$TAG"
+          echo "Published: https://github.com/${{ github.repository }}/releases/tag/$TAG"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
