@@ -93,10 +93,13 @@ final class MobileInlinePlayer {
     private final TextView elapsedLabel;
     private final TextView totalLabel;
     private final SeekBar seekBar;
+    private final FrameLayout rewindBtn;
+    private final FrameLayout forwardBtn;
 
     private boolean centerPlayShown;
     private boolean loadingCardShown = true;
     private boolean nextEpShown;
+    private boolean seekBtnsShown;
 
     private Cms.Site site;
     private Cms.Video video;
@@ -384,6 +387,30 @@ final class MobileInlinePlayer {
         bottomBar.addView(
                 playPauseBtn, new LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)));
 
+        rewindBtn =
+                buildInlineIconButton(
+                        activity,
+                        MobileIcons.IC_REWIND_15,
+                        16f,
+                        "快退 15 秒",
+                        0x00000000,
+                        () -> seekInlineBy(-15000));
+        rewindBtn.setVisibility(View.GONE);
+        bottomBar.addView(
+                rewindBtn, new LinearLayout.LayoutParams(activity.dp(30), activity.dp(30)));
+
+        forwardBtn =
+                buildInlineIconButton(
+                        activity,
+                        MobileIcons.IC_FORWARD_15,
+                        16f,
+                        "快进 15 秒",
+                        0x00000000,
+                        () -> seekInlineBy(15000));
+        forwardBtn.setVisibility(View.GONE);
+        bottomBar.addView(
+                forwardBtn, new LinearLayout.LayoutParams(activity.dp(30), activity.dp(30)));
+
         nextEpBtn =
                 buildInlineIconButton(
                         activity,
@@ -624,6 +651,45 @@ final class MobileInlinePlayer {
         }
     }
 
+    private boolean isInlineLive() {
+        Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
+        return ep != null && ep.media != null && ep.media.optBoolean("live");
+    }
+
+    private void setSeekButtonsVisible(boolean show) {
+        if (rewindBtn == null || forwardBtn == null) return;
+        if (seekBtnsShown == show
+                && rewindBtn.getVisibility() == (show ? View.VISIBLE : View.GONE)) {
+            return;
+        }
+        seekBtnsShown = show;
+        if (UiCompat.isAttached(rewindBtn)) {
+            MobileMotion.crossfadeVisibility(
+                    rewindBtn, show, 0f, 0.92f, MotionTokens.DURATION_FAST_MS, true);
+            MobileMotion.crossfadeVisibility(
+                    forwardBtn, show, 0f, 0.92f, MotionTokens.DURATION_FAST_MS, true);
+        } else {
+            snapInlineVisibility(rewindBtn, show);
+            snapInlineVisibility(forwardBtn, show);
+        }
+    }
+
+    private void seekInlineBy(int deltaMs) {
+        if (closed || player == null || !prepared) return;
+        int dur = Math.max(1, player.getDuration());
+        int cur = player.getCurrentPosition();
+        int next = Math.max(0, Math.min(dur, cur + deltaMs));
+        player.seekTo(next);
+        lastKnownPosMs = next;
+        lastKnownDurMs = dur;
+        userSeeking = false;
+        if (seekBar != null) {
+            seekBar.setMax(dur);
+            seekBar.setProgress(next);
+        }
+        updateInlineTimeLabels(next, dur);
+    }
+
     private void retryInlineLoad() {
         if (closed) return;
         if (resolvedEpisode != null) {
@@ -640,6 +706,7 @@ final class MobileInlinePlayer {
         }
         boolean showCenter = prepared && !playing && !loadingCardShown;
         setCenterPlayVisible(showCenter);
+        setSeekButtonsVisible(prepared && !isInlineLive());
     }
 
     private void showInlineStatus(String message, boolean spinning) {
