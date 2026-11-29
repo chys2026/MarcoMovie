@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
@@ -95,11 +96,21 @@ final class MobileInlinePlayer {
     private final SeekBar seekBar;
     private final FrameLayout rewindBtn;
     private final FrameLayout forwardBtn;
+    private final FrameLayout gestureLayer;
+    private final TextView seekHint;
 
     private boolean centerPlayShown;
     private boolean loadingCardShown = true;
     private boolean nextEpShown;
     private boolean seekBtnsShown;
+
+    // Inline horizontal-drag-to-seek gesture state.
+    private float gestureDownX;
+    private float gestureDownY;
+    private boolean gestureSeeking;
+    private long gestureStartPos;
+    private long gestureDur;
+    private long gestureTarget;
 
     private Cms.Site site;
     private Cms.Video video;
@@ -188,6 +199,25 @@ final class MobileInlinePlayer {
 
         surfaceView = new VideoOutput(activity, activity.prefs.getInt(Prefs.VIDEO_OUTPUT, 0) == 1);
         videoArea.addView(surfaceView, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+        // Transparent drag-to-seek layer above the video surface but below the control bars, so
+        // horizontal swipes on the picture fast-forward/rewind while taps still reach the buttons.
+        gestureLayer = new FrameLayout(activity);
+        videoArea.addView(
+                gestureLayer, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        gestureLayer.setOnTouchListener(this::onInlineTouch);
+
+        seekHint = activity.text("", 12f, Color.WHITE);
+        seekHint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        seekHint.setSingleLine(true);
+        seekHint.setPadding(activity.dp(14), activity.dp(6), activity.dp(14), activity.dp(6));
+        GradientDrawable hintBg = activity.bg(0xCC141720, 999);
+        hintBg.setStroke(MobileTheme.hairlinePx(activity), 0x2EFFFFFF);
+        seekHint.setBackground(hintBg);
+        seekHint.setVisibility(View.GONE);
+        videoArea.addView(
+                seekHint,
+                new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         // Soft top & bottom gradient scrims aligned with fullscreen PlayerChrome
         View topScrim = new View(activity);
@@ -682,6 +712,83 @@ final class MobileInlinePlayer {
             seekBar.setProgress(next);
         }
         updateInlineTimeLabels(next, dur);
+    }
+
+    private boolean onInlineTouch(View v, MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                gestureDownX = event.getX();
+                gestureDownY = event.getY();
+                gestureSeeking = false;
+                gestureTarget = gestureStartPos;
+                if (player != null && prepared) {
+                    gestureStartPos = player.getCurrentPosition();
+                    gestureDur = player.getDuration();
+                    gestureTarget = gestureStartPos;
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                float dx = event.getX() - gestureDownX;
+                float dy = event.getY() - gestureDownY;
+                if (!gestureSeeking
+                        && gestureDur > 0
+                        && !isInlineLive()
+                        && Math.abs(dx) > a.dp(8)
+                        && Math.abs(dx) > Math.abs(dy)) {
+                    gestureSeeking = true;
+                }
+                if (gestureSeeking && gestureDur > 0) {
+                    int width = Math.max(1, v.getWidth());
+                    long spanMs = 120_000L;
+                    gestureTarget =
+                            clampInlineSeek(
+                                    gestureStartPos
+                                            + (long) (dx / (float) width * spanMs),
+                                    0L,
+                                    gestureDur);
+                    if (seekBar != null) {
+                        seekBar.setProgress((int) gestureTarget);
+                    }
+                    updateInlineTimeLabels((int) gestureTarget, gestureDur);
+                    if (seekHint != null) {
+                        seekHint.setText(
+                                (dx >= 0 ? "快进 " : "快退 ")
+                                        + PlaybackController.formatTime(gestureTarget)
+                                        + " · 松手跳转");
+                        seekHint.setVisibility(View.VISIBLE);
+                    }
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (gestureSeeking) {
+                    if (player != null && prepared) {
+                        player.seekTo((int) gestureTarget);
+                        lastKnownPosMs = (int) gestureTarget;
+                        lastKnownDurMs = (int) gestureDur;
+                    }
+                } else {
+                    togglePlayPause();
+                }
+                if (seekHint != null) {
+                    seekHint.setVisibility(View.GONE);
+                }
+                gestureSeeking = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (seekHint != null) {
+                    seekHint.setVisibility(View.GONE);
+                }
+                gestureSeeking = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private static long clampInlineSeek(long value, long min, long max) {
+        if (value < min) return min;
+        if (value > max) return max;
+        return value;
     }
 
     private void retryInlineLoad() {
