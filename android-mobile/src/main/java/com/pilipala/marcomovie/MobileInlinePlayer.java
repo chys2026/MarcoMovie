@@ -722,7 +722,13 @@ final class MobileInlinePlayer {
                 gestureSeeking = false;
                 gestureTarget = gestureStartPos;
                 if (v.getParent() != null) {
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    // Disallow intercept at every level up the parent chain so the
+                    // detail scroll container cannot steal horizontal swipe events.
+                    ViewParent p = v.getParent();
+                    while (p != null && p instanceof View) {
+                        ((View)p).requestDisallowInterceptTouchEvent(true);
+                        p = p.getParent();
+                    }
                 }
                 if (player != null && prepared) {
                     gestureStartPos = player.getCurrentPosition();
@@ -764,7 +770,11 @@ final class MobileInlinePlayer {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (v.getParent() != null) {
-                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                    ViewParent p = v.getParent();
+                    while (p != null && p instanceof View) {
+                        ((View)p).requestDisallowInterceptTouchEvent(false);
+                        p = p.getParent();
+                    }
                 }
                 if (gestureSeeking) {
                     if (player != null && prepared) {
@@ -782,7 +792,11 @@ final class MobileInlinePlayer {
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 if (v.getParent() != null) {
-                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                    ViewParent p = v.getParent();
+                    while (p != null && p instanceof View) {
+                        ((View)p).requestDisallowInterceptTouchEvent(false);
+                        p = p.getParent();
+                    }
                 }
                 if (seekHint != null) {
                     seekHint.setVisibility(View.GONE);
