@@ -13,11 +13,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -35,7 +33,7 @@ import org.json.JSONObject;
  * lock-screen / Home return, and seamlessly hands off to landscape fullscreen with matching vector
  * cinema chrome.
  */
-final class MobileInlinePlayer {
+final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
     static final long CHECKPOINT_INTERVAL_MS = 15_000L;
 
     static final class ProgressCheckpointPolicy {
@@ -95,23 +93,12 @@ final class MobileInlinePlayer {
     private final TextView elapsedLabel;
     private final TextView totalLabel;
     private final SeekBar seekBar;
-    private final FrameLayout rewindBtn;
-    private final FrameLayout forwardBtn;
-    private final FrameLayout gestureLayer;
-    private final TextView seekHint;
+
+    private final InlineSwipeSeekHelper swipeHelper;
 
     private boolean centerPlayShown;
     private boolean loadingCardShown = true;
     private boolean nextEpShown;
-    private boolean seekBtnsShown;
-
-    // Inline horizontal-drag-to-seek gesture state.
-    private float gestureDownX;
-    private float gestureDownY;
-    private boolean gestureSeeking;
-    private long gestureStartPos;
-    private long gestureDur;
-    private long gestureTarget;
 
     private Cms.Site site;
     private Cms.Video video;
@@ -201,24 +188,9 @@ final class MobileInlinePlayer {
         surfaceView = new VideoOutput(activity, activity.prefs.getInt(Prefs.VIDEO_OUTPUT, 0) == 1);
         videoArea.addView(surfaceView, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
 
-        // Transparent drag-to-seek layer above the video surface but below the control bars, so
-        // horizontal swipes on the picture fast-forward/rewind while taps still reach the buttons.
-        gestureLayer = new FrameLayout(activity);
-        videoArea.addView(
-                gestureLayer, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        gestureLayer.setOnTouchListener(this::onInlineTouch);
-
-        seekHint = activity.text("", 12f, Color.WHITE);
-        seekHint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        seekHint.setSingleLine(true);
-        seekHint.setPadding(activity.dp(14), activity.dp(6), activity.dp(14), activity.dp(6));
-        GradientDrawable hintBg = activity.bg(0xCC141720, 999);
-        hintBg.setStroke(MobileTheme.hairlinePx(activity), 0x2EFFFFFF);
-        seekHint.setBackground(hintBg);
-        seekHint.setVisibility(View.GONE);
-        videoArea.addView(
-                seekHint,
-                new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        // Swipe-to-seek overlay + hint (feature isolated in InlineSwipeSeekHelper).
+        swipeHelper = new InlineSwipeSeekHelper(this);
+        swipeHelper.installVideo(videoArea);
 
         // Soft top & bottom gradient scrims aligned with fullscreen PlayerChrome
         View topScrim = new View(activity);
@@ -418,29 +390,8 @@ final class MobileInlinePlayer {
         bottomBar.addView(
                 playPauseBtn, new LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)));
 
-        rewindBtn =
-                buildInlineIconButton(
-                        activity,
-                        MobileIcons.IC_REWIND_15,
-                        18f,
-                        "快退 15 秒",
-                        0x40000000,
-                        () -> seekInlineBy(-15000));
-        rewindBtn.setVisibility(View.GONE);
-        bottomBar.addView(
-                rewindBtn, new LinearLayout.LayoutParams(activity.dp(30), activity.dp(30)));
-
-        forwardBtn =
-                buildInlineIconButton(
-                        activity,
-                        MobileIcons.IC_FORWARD_15,
-                        18f,
-                        "快进 15 秒",
-                        0x40000000,
-                        () -> seekInlineBy(15000));
-        forwardBtn.setVisibility(View.GONE);
-        bottomBar.addView(
-                forwardBtn, new LinearLayout.LayoutParams(activity.dp(30), activity.dp(30)));
+        // Rewind / forward buttons (feature isolated in InlineSwipeSeekHelper).
+        swipeHelper.installBottom(bottomBar);
 
         nextEpBtn =
                 buildInlineIconButton(
@@ -620,7 +571,7 @@ final class MobileInlinePlayer {
         bar.setPadding(padH, 0, padH, 0);
     }
 
-    private void updateInlineTimeLabels(int posMs, int durMs) {
+    void updateInlineTimeLabels(int posMs, int durMs) {
         if (elapsedLabel != null) {
             elapsedLabel.setText(PlaybackController.formatTime(Math.max(0, posMs)));
         }
@@ -682,137 +633,44 @@ final class MobileInlinePlayer {
         }
     }
 
-    private boolean isInlineLive() {
+    // ---- InlineSwipeSeekHelper.Host (stable injection points only) ----
+
+    @Override
+    MainActivity a() {
+        return a;
+    }
+
+    @Override
+    MoviePlayer player() {
+        return player;
+    }
+
+    @Override
+    boolean isPrepared() {
+        return prepared;
+    }
+
+    @Override
+    boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    boolean isLive() {
         Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
         return ep != null && ep.media != null && ep.media.optBoolean("live");
     }
 
-    private void setSeekButtonsVisible(boolean show) {
-        if (rewindBtn == null || forwardBtn == null) return;
-        if (seekBtnsShown == show
-                && rewindBtn.getVisibility() == (show ? View.VISIBLE : View.GONE)) {
-            return;
-        }
-        seekBtnsShown = show;
-        int vis = show ? View.VISIBLE : View.GONE;
-        rewindBtn.setVisibility(vis);
-        forwardBtn.setVisibility(vis);
+    @Override
+    SeekBar seekBar() {
+        return seekBar;
     }
 
-    private void seekInlineBy(int deltaMs) {
-        if (closed || player == null || !prepared) return;
-        int dur = Math.max(1, player.getDuration());
-        int cur = player.getCurrentPosition();
-        int next = Math.max(0, Math.min(dur, cur + deltaMs));
-        player.seekTo(next);
-        lastKnownPosMs = next;
-        lastKnownDurMs = dur;
+    @Override
+    void applyUserSeek(int posMs, int durMs) {
+        lastKnownPosMs = posMs;
+        lastKnownDurMs = durMs;
         userSeeking = false;
-        if (seekBar != null) {
-            seekBar.setMax(dur);
-            seekBar.setProgress(next);
-        }
-        updateInlineTimeLabels(next, dur);
-    }
-
-    private boolean onInlineTouch(View v, MotionEvent event) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                gestureDownX = event.getX();
-                gestureDownY = event.getY();
-                gestureSeeking = false;
-                gestureTarget = gestureStartPos;
-                if (v.getParent() != null) {
-                    // Disallow intercept at every level up the parent chain so the
-                    // detail scroll container cannot steal horizontal swipe events.
-                    ViewParent p = v.getParent();
-                    while (p != null && p instanceof ViewGroup) {
-                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(true);
-                        p = p.getParent();
-                    }
-                }
-                if (player != null && prepared) {
-                    gestureStartPos = player.getCurrentPosition();
-                    gestureDur = player.getDuration();
-                    gestureTarget = gestureStartPos;
-                }
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                float dx = event.getX() - gestureDownX;
-                float dy = event.getY() - gestureDownY;
-                if (!gestureSeeking
-                        && gestureDur > 0
-                        && !isInlineLive()
-                        && Math.abs(dx) > a.dp(8)
-                        && Math.abs(dx) > Math.abs(dy)) {
-                    gestureSeeking = true;
-                }
-                if (gestureSeeking && gestureDur > 0) {
-                    int width = Math.max(1, v.getWidth());
-                    long spanMs = 120_000L;
-                    gestureTarget =
-                            clampInlineSeek(
-                                    gestureStartPos
-                                            + (long) (dx / (float) width * spanMs),
-                                    0L,
-                                    gestureDur);
-                    if (seekBar != null) {
-                        seekBar.setProgress((int) gestureTarget);
-                    }
-                    updateInlineTimeLabels((int) gestureTarget, (int) gestureDur);
-                    if (seekHint != null) {
-                        seekHint.setText(
-                                (dx >= 0 ? "快进 " : "快退 ")
-                                        + PlaybackController.formatTime((int) gestureTarget)
-                                        + " · 松手跳转");
-                        seekHint.setVisibility(View.VISIBLE);
-                    }
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-                if (v.getParent() != null) {
-                    ViewParent p = v.getParent();
-                    while (p != null && p instanceof ViewGroup) {
-                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(false);
-                        p = p.getParent();
-                    }
-                }
-                if (gestureSeeking) {
-                    if (player != null && prepared) {
-                        player.seekTo((int) gestureTarget);
-                        lastKnownPosMs = (int) gestureTarget;
-                        lastKnownDurMs = (int) gestureDur;
-                    }
-                } else {
-                    togglePlayPause();
-                }
-                if (seekHint != null) {
-                    seekHint.setVisibility(View.GONE);
-                }
-                gestureSeeking = false;
-                return true;
-            case MotionEvent.ACTION_CANCEL:
-                if (v.getParent() != null) {
-                    ViewParent p = v.getParent();
-                    while (p != null && p instanceof ViewGroup) {
-                        ((ViewGroup)p).requestDisallowInterceptTouchEvent(false);
-                        p = p.getParent();
-                    }
-                }
-                if (seekHint != null) {
-                    seekHint.setVisibility(View.GONE);
-                }
-                gestureSeeking = false;
-                return true;
-            default:
-                return true;
-        }
-    }
-
-    private static long clampInlineSeek(long value, long min, long max) {
-        if (value < min) return min;
-        if (value > max) return max;
-        return value;
     }
 
     private void retryInlineLoad() {
@@ -831,7 +689,7 @@ final class MobileInlinePlayer {
         }
         boolean showCenter = prepared && !playing && !loadingCardShown;
         setCenterPlayVisible(showCenter);
-        setSeekButtonsVisible(prepared && !isInlineLive());
+        swipeHelper.sync(prepared, isLive());
     }
 
     private void showInlineStatus(String message, boolean spinning) {
@@ -1347,7 +1205,7 @@ final class MobileInlinePlayer {
         return false;
     }
 
-    private void togglePlayPause() {
+    void togglePlayPause() {
         if (player == null || !prepared) return;
         if (player.isPlaying()) {
             player.pause();
