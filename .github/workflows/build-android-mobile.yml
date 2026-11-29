@@ -16,7 +16,7 @@ on:
       - 'scripts/**'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -68,3 +68,37 @@ jobs:
             dist/MarcoMovie-*-mobile.apk
             dist/MarcoMovie-*-mobile.apk.sha256
             android-mobile/build/build-validation.json
+
+      - name: Read built version
+        run: |
+          VER=$(python3 -c "import json;print(json.load(open('android-mobile/edition-versions.json'))['android-mobile']['versionName'])")
+          echo "MOBVER=$VER" >> "$GITHUB_ENV"
+          echo "Built android-mobile v$VER -> will publish to release android-mobile-v$VER"
+
+      - name: Publish to GitHub Release
+        run: |
+          TAG="android-mobile-v${MOBVER}"
+          set -e
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists -> updating assets (--clobber)"
+            gh release upload "$TAG" \
+              dist/MarcoMovie-*-android-mobile.apk \
+              dist/MarcoMovie-*-android-mobile.apk.sha256 \
+              dist/MarcoMovie-*-mobile.apk \
+              dist/MarcoMovie-*-mobile.apk.sha256 \
+              --clobber
+          else
+            echo "Creating release $TAG"
+            gh release create "$TAG" \
+              --title "Marco Movie ${MOBVER} · Android 手机/平板" \
+              --notes "GitHub Actions 云端编译自动发布（原生 Java，armeabi-v7a + arm64-v8a，minSdk 23）。开发签名，非商店发布签名。" \
+              --latest=false \
+              --tag "$TAG" \
+              dist/MarcoMovie-*-android-mobile.apk \
+              dist/MarcoMovie-*-android-mobile.apk.sha256 \
+              dist/MarcoMovie-*-mobile.apk \
+              dist/MarcoMovie-*-mobile.apk.sha256
+          fi
+          echo "Published: https://github.com/${{ github.repository }}/releases/tag/$TAG"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
