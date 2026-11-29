@@ -1,0 +1,115 @@
+diff --git a/android-mobile/src/main/java/com/pilipala/marcomovie/MobileInlinePlayer.java b/android-mobile/src/main/java/com/pilipala/marcomovie/MobileInlinePlayer.java
+index 223b2de..bac057f 100644
+--- a/android-mobile/src/main/java/com/pilipala/marcomovie/MobileInlinePlayer.java
++++ b/android-mobile/src/main/java/com/pilipala/marcomovie/MobileInlinePlayer.java
+@@ -33,7 +33,7 @@ import org.json.JSONObject;
+  * lock-screen / Home return, and seamlessly hands off to landscape fullscreen with matching vector
+  * cinema chrome.
+  */
+-final class MobileInlinePlayer {
++final class MobileInlinePlayer implements InlineSwipeSeekHelper.Host {
+     static final long CHECKPOINT_INTERVAL_MS = 15_000L;
+ 
+     static final class ProgressCheckpointPolicy {
+@@ -93,6 +93,7 @@ final class MobileInlinePlayer {
+     private final TextView elapsedLabel;
+     private final TextView totalLabel;
+     private final SeekBar seekBar;
++    private final InlineSwipeSeekHelper swipeHelper;
+ 
+     private boolean centerPlayShown;
+     private boolean loadingCardShown = true;
+@@ -186,6 +187,10 @@ final class MobileInlinePlayer {
+         surfaceView = new VideoOutput(activity, activity.prefs.getInt(Prefs.VIDEO_OUTPUT, 0) == 1);
+         videoArea.addView(surfaceView, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+ 
++        // Swipe-to-seek overlay + hint (feature isolated in InlineSwipeSeekHelper).
++        swipeHelper = new InlineSwipeSeekHelper(this);
++        swipeHelper.installVideo(videoArea);
++
+         // Soft top & bottom gradient scrims aligned with fullscreen PlayerChrome
+         View topScrim = new View(activity);
+         topScrim.setBackground(
+@@ -384,6 +389,9 @@ final class MobileInlinePlayer {
+         bottomBar.addView(
+                 playPauseBtn, new LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)));
+ 
++        // Rewind / forward buttons (feature isolated in InlineSwipeSeekHelper).
++        swipeHelper.installBottom(bottomBar);
++
+         nextEpBtn =
+                 buildInlineIconButton(
+                         activity,
+@@ -562,7 +570,7 @@ final class MobileInlinePlayer {
+         bar.setPadding(padH, 0, padH, 0);
+     }
+ 
+-    private void updateInlineTimeLabels(int posMs, int durMs) {
++    void updateInlineTimeLabels(int posMs, int durMs) {
+         if (elapsedLabel != null) {
+             elapsedLabel.setText(PlaybackController.formatTime(Math.max(0, posMs)));
+         }
+@@ -571,6 +579,46 @@ final class MobileInlinePlayer {
+         }
+     }
+ 
++    // ---- InlineSwipeSeekHelper.Host (stable injection points only) ----
++
++    @Override
++    MainActivity a() {
++        return a;
++    }
++
++    @Override
++    MoviePlayer player() {
++        return player;
++    }
++
++    @Override
++    boolean isPrepared() {
++        return prepared;
++    }
++
++    @Override
++    boolean isClosed() {
++        return closed;
++    }
++
++    @Override
++    boolean isLive() {
++        Cms.Episode ep = resolvedEpisode != null ? resolvedEpisode : rawEpisode;
++        return ep != null && ep.media != null && ep.media.optBoolean("live");
++    }
++
++    @Override
++    SeekBar seekBar() {
++        return seekBar;
++    }
++
++    @Override
++    void applyUserSeek(int posMs, int durMs) {
++        lastKnownPosMs = posMs;
++        lastKnownDurMs = durMs;
++        userSeeking = false;
++    }
++
+     private static void snapInlineVisibility(View view, boolean show) {
+         view.animate().withEndAction(null).cancel();
+         view.setAlpha(1f);
+@@ -640,6 +688,7 @@ final class MobileInlinePlayer {
+         }
+         boolean showCenter = prepared && !playing && !loadingCardShown;
+         setCenterPlayVisible(showCenter);
++        swipeHelper.sync(prepared, isLive());
+     }
+ 
+     private void showInlineStatus(String message, boolean spinning) {
+@@ -1155,7 +1204,7 @@ final class MobileInlinePlayer {
+         return false;
+     }
+ 
+-    private void togglePlayPause() {
++    void togglePlayPause() {
+         if (player == null || !prepared) return;
+         if (player.isPlaying()) {
+             player.pause();
