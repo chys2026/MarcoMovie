@@ -127,13 +127,7 @@ jobs:
             curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: $CT" \
               --data-binary @"$f" \
-              "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
-              import sys,json
-              try:
-                  d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
-              except Exception as e:
-                  line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
-              " || true
+              "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "import sys,json; d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')" || true
           done
 
           # 再次上传 APK（万一下次 sha256 没上传上来） -- 这里复用前面变量
