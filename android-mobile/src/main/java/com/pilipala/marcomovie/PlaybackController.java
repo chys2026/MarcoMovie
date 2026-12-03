@@ -1164,6 +1164,18 @@ final class PlaybackController {
         a.miniDetails = new MiniDetails(a);
     }
 
+    static final class InlineReturn {
+        final Cms.Site site;
+        final Cms.Video video;
+        final Cms.Episode resolved;
+
+        InlineReturn(Cms.Site site, Cms.Video video, Cms.Episode resolved) {
+            this.site = site;
+            this.video = video;
+            this.resolved = resolved;
+        }
+    }
+
     static boolean returnToPortraitInline(MainActivity a) {
         InlineReturn session = a.fullscreenInlineReturn;
         Cms.Line line = a.activeLine;
@@ -1273,6 +1285,7 @@ final class PlaybackController {
         String incomingLeaseId = ep.media != null ? ep.media.optString("_cloudLeaseId", "") : "";
         releasePlayer(a, incomingLeaseId);
         PersonalNetdiskBrowser.adoptLeaseIfMatching(incomingLeaseId);
+        a.fullscreenInlineReturn = new InlineReturn(s, v, ep);
         try {
             android.app.ActivityManager am =
                     (android.app.ActivityManager)
@@ -3621,8 +3634,10 @@ final class PlaybackController {
         // Immediately revoke any in-flight fullscreen PLAYER_INIT session before releasing active
         // resources so delayed background init can never create or start a player after exit.
         a.fullscreenPlaybackSession++;
+        a.fullscreenInlineReturn = null;
         AiSubtitleTranslator.cancelActiveTranslation();
-        PersonalNetdiskBrowser.releaseActiveLeaseExcept(keepCloudLeaseId);
+        PersonalNetdiskBrowser.releaseActiveLeaseExcept(
+                a.inlineReturnLeaseId.isEmpty() ? keepCloudLeaseId : a.inlineReturnLeaseId);
         SeekCommitGuard guard = SeekCommitGuard.forHost(a);
         guard.onSeekFailedOrCancelled();
         guard.buffering = false;
