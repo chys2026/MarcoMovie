@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -1183,11 +1184,23 @@ public final class MobileUiRedesignChecks {
         check(
                 homeSrc.contains("HomeScreen.Snapshot initialSnap = a.homeData.get(site.key);")
                         && homeSrc.contains("categories.addAll(initialSnap.categories)")
-                        && homeSrc.contains("R.drawable.logo_mark")
+                        && homeSrc.contains("R.drawable.brand_horizontal_for_dark")
+                        && homeSrc.contains("R.drawable.brand_horizontal_for_light")
                         && homeSrc.contains("\"home-brand\"")
                         && homeSrc.contains("\"Marco Movie\"")
                         && homeSrc.contains("buildImmersiveHeroBillboard("),
-                "Pillar 8 device guard: MobileHomePage renders iOS-style Marco Movie wordmark, immersive Hero billboard, and cached categories");
+                "MobileHomePage uses the brand kit lockup on both backgrounds and keeps the immersive hero and cached categories");
+        for (String background : new String[] {"dark", "light"}) {
+            Path master = root.resolve("docs/images/brand-horizontal-" + background + ".png");
+            Path resource =
+                    root.resolve(
+                            "android-mobile/src/main/res/drawable-xxxhdpi/brand_horizontal_for_"
+                                    + background
+                                    + ".png");
+            check(
+                    Arrays.equals(Files.readAllBytes(master), Files.readAllBytes(resource)),
+                    "Android brand artwork matches the " + background + " brand kit master");
+        }
         check(
                 MobileHomePage.computeImmersiveHeroHeightPx(3200, 1500, 1950) == 1792
                         && MobileHomePage.computeImmersiveHeroHeightPx(1600, 1200, 1950) == 1200
@@ -1293,9 +1306,10 @@ public final class MobileUiRedesignChecks {
                 detailSrc.contains("MobileFavoritePostcard.show(")
                         && detailSrc.contains("MobileFavoritePostcard.dismissActive()")
                         && detailSrc.contains("MobileCuratedDiscovery.isCuratedSite(")
-                        && !detailSrc.contains("TmdbService.enrichDetailAsync(")
+                        && detailSrc.contains("if (TmdbService.isConfigured(a))")
+                        && detailSrc.contains("TmdbService.enrichDetailAsync(")
                         && !detailSrc.contains("IMDb %.1f"),
-                "Pillar 8 device guard: MobileDetailScreen launches collectible postcard, resolves curated items from user sources, and removes TMDB/IMDb badges");
+                "Pillar 8 device guard: MobileDetailScreen launches collectible postcard, resolves curated items from user sources, and shows opt-in TMDB metadata");
 
         // Verify iOS-style zero-config Curated Discovery parser, fuzzy matching & TMDB/IMDb removal
         String sampleDouban =
@@ -1338,15 +1352,15 @@ public final class MobileUiRedesignChecks {
                         && !shellSrc.contains("最近热门推荐首页")
                         && MobileCuratedDiscovery.MODULES.size() == 8
                         && detailSrc.contains("暂无数据 · 请添加订阅资源")
-                        && !settingsSrc.contains("showTmdbConfigDialog")
-                        && !settingsSrc.contains("ms-tmdb-cfg")
+                        && settingsSrc.contains("ms-tmdb-key")
+                        && settingsSrc.contains("ms-tmdb-enabled")
                         && !settingsSrc.contains("ms-mdblist-cfg")
                         && !settingsSrc.contains("ms-home-mode")
-                        && !settingsIdxSrc.contains("ms-tmdb-cfg")
+                        && settingsIdxSrc.contains("ms-tmdb-key")
                         && !settingsIdxSrc.contains("ms-mdblist-cfg")
                         && !settingsIdxSrc.contains("ms-home-mode")
                         && !aiEnableBlock.contains("reloadPreservingScroll"),
-                "Pillar 8 device guard: 8 curated modules fixed on Home (removed from source switcher/settings), no-source prompt clear, TMDB/IMDb removed, and ms-ai-enable zero-flash");
+                "Pillar 8 device guard: 8 curated modules fixed on Home (removed from source switcher/settings), no-source prompt clear, optional TMDB settings are discoverable, and ms-ai-enable zero-flash");
 
         String liveSrc = readUtf8(root, javaBase + "MobileLivePage.java");
         check(
@@ -1548,6 +1562,26 @@ public final class MobileUiRedesignChecks {
                 "Pillar 8 craft guard: Episode sort is strictly per-show (zero global EPISODES_DESCENDING persistence)");
 
         // Dock long-press & long-press-slide quick actions across all 5 tabs
+        for (int hidden : new int[] {-1, 0, 1, 2, 3, 4, 99}) {
+            for (boolean withSearch : new boolean[] {false, true}) {
+                int[] tabs = MobileRootShell.dockTabs(hidden, withSearch);
+                List<Integer> expected = new ArrayList<>();
+                for (int tab = MobileRootShell.TAB_HOME;
+                        tab <= MobileRootShell.TAB_SETTINGS;
+                        tab++) {
+                    if (tab != hidden) expected.add(tab);
+                }
+                if (withSearch) expected.add(MobileRootShell.TAB_SEARCH);
+                List<Integer> actual = new ArrayList<>();
+                for (int tab : tabs) actual.add(tab);
+                check(
+                        actual.equals(expected),
+                        "Dock order and retained search: hidden="
+                                + hidden
+                                + ", unified="
+                                + withSearch);
+            }
+        }
         boolean allDockTabsHaveActions = true;
         for (int tab = 0; tab <= 4; tab++) {
             List<MobileRootShell.DockQuickAction> acts = MobileRootShell.quickActionsForTab(tab);
@@ -1632,9 +1666,9 @@ public final class MobileUiRedesignChecks {
                 PlaybackLoading.shouldSuppressCenterOverlay(true)
                         && !PlaybackLoading.shouldSuppressCenterOverlay(false)
                         && playbackLoadingSrc.contains("shouldSuppressCenterOverlay(")
-                        && playbackCtrlSrc.contains(
-                                "a.inlinePlayer != null && !a.inlinePlayer.isClosed()"),
-                "Pillar 8 polish guard: Center PlaybackLoading overlay is suppressed when top inline player is active");
+                        && playbackCtrlSrc.contains("boolean showOverlay = a.isTvDevice()")
+                        && playbackCtrlSrc.contains("if (showOverlay) {\n            a.root.addView(a.playbackLoading"),
+                "Pillar 8 polish guard: mobile playback never attaches the center loading overlay");
 
         // 2. CrashReportStore ignores background cached LMK reclaims & ImageLoader bounds Native
         // Heap
@@ -2540,6 +2574,7 @@ public final class MobileUiRedesignChecks {
         test11_CornerHudPositionAndHudButtonCustomization(root);
         test12_TenPointMobileUxOverhaul(root);
         test13_NativeCrashFixAndTombstoneProto(root);
+        test14_ShortDramaCookieSyncAndPopupOverhaul(root);
         System.out.println("MobileUiRedesignChecks OK (" + passed + " checks passed)");
     }
 
@@ -3212,5 +3247,116 @@ public final class MobileUiRedesignChecks {
                         && runnerSrc.contains("def configure_runtime(")
                         && runnerSrc.contains("_DEFAULT_SOCKET_TIMEOUT"),
                 "Pillar 13: python_bridge.c removes C setenv() race and android_runner.py enforces socket/requests timeouts");
+    }
+
+    private static void test14_ShortDramaCookieSyncAndPopupOverhaul(Path root) throws Exception {
+        // 1. Short Drama mode icons & portrait player HUD wiring
+        check(
+                MobileIcons.IC_SHORT_DRAMA == 57 && MobileIcons.IC_EPISODES == 58,
+                "Pillar 14: MobileIcons exposes IC_SHORT_DRAMA=57 and IC_EPISODES=58");
+        String inlineSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/MobileInlinePlayer.java");
+        String ctrlSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/PlaybackController.java");
+        String chromeSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/PlayerChrome.java");
+        String gestureSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/TouchPlayerGesture.java");
+        check(
+                inlineSrc.contains("\"inline-short-drama\"")
+                        && ctrlSrc.contains("setShortDramaMode(")
+                        && ctrlSrc.contains("isShortDramaMode(")
+                        && chromeSrc.contains("mobile-portrait-rail")
+                        && chromeSrc.contains("player-short-drama-badge")
+                        && gestureSrc.contains("portraitSideRail"),
+                "Pillar 14: Short drama portrait toggle, controller state, portrait HUD rail & touch pass-through wired cleanly");
+
+        // 2. 11-drive multi-depot netdisk cookie sync & LocalProxy /file/ sandboxing
+        check(
+                NetdiskCookieSync.SUPPORTED_DRIVES.length == 12,
+                "Pillar 14: NetdiskCookieSync keeps 12 provider identities distinct");
+        java.nio.file.Path tvSandbox = Files.createTempDirectory("mm-tv-sandbox-");
+        try {
+            java.io.File tvDir = tvSandbox.resolve("TV").toFile();
+            tvDir.mkdirs();
+            java.io.File tokenFile = new java.io.File(tvDir, "tokenm.json");
+            Files.write(tokenFile.toPath(), "{}".getBytes(StandardCharsets.UTF_8));
+            java.util.Map<String, String> dummy = Collections.singletonMap("quark", "test-session");
+            java.net.URI link =
+                    java.net.URI.create(
+                            String.valueOf(
+                                    NetdiskCookieSync.rewriteSiteExtForRuntime(
+                                            "tokenm.json", "", "", dummy, 9980, "fixture")));
+            String grant = link.getQuery().substring("grant=".length());
+            check(
+                    NetdiskCookieSync.hasFileGrant(link.getPath(), grant)
+                            && !NetdiskCookieSync.hasFileGrant(link.getPath(), "")
+                            && !NetdiskCookieSync.hasFileGrant("/file/TV/bili.txt", grant),
+                    "A synchronized local account link grants access only to its named file");
+            Cms.Config first = new Cms.Config();
+            first.origin = "fixture-one";
+            Cms.Config second = new Cms.Config();
+            second.origin = "fixture-two";
+            Cms.Site member = new Cms.Site();
+            member.key = "site";
+            member.api = "api-one";
+            String scope = NetdiskCookieSync.siteScope(first, member);
+            check(
+                    !scope.isEmpty() && !scope.equals(NetdiskCookieSync.siteScope(second, member)),
+                    "Account sharing does not follow reused source keys across subscriptions");
+            member.api = "api-two";
+            check(
+                    !scope.equals(NetdiskCookieSync.siteScope(first, member)),
+                    "Changed source adapter requires another explicit sync");
+            List<java.io.File> roots = Collections.singletonList(tvDir);
+            check(
+                    LocalProxy.resolveSandboxedTvFile("/file/TV/tokenm.json", roots) != null
+                            && LocalProxy.resolveSandboxedTvFile("/file/../secrets.xml", roots)
+                                    == null
+                            && LocalProxy.resolveSandboxedTvFile(
+                                            "/file/tv/../../outside.txt", roots)
+                                    == null
+                            && LocalProxy.resolveSandboxedTvFile("/file/TV/config.json", roots)
+                                    == null,
+                    "Pillar 14: LocalProxy.resolveSandboxedTvFile allows TV token files while blocking traversal & sensitive files");
+        } finally {
+            try {
+                java.io.File tvDir = tvSandbox.resolve("TV").toFile();
+                new java.io.File(tvDir, "tokenm.json").delete();
+                tvDir.delete();
+                Files.deleteIfExists(tvSandbox);
+            } catch (Exception ignored) {
+            }
+        }
+
+        // 3. Legacy TV popup overhaul & decluttered mobile Settings verification
+        String accountSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/AccountPanel.java");
+        String settingsSrc =
+                readUtf8(
+                        root,
+                        "android-mobile/src/main/java/com/pilipala/marcomovie/MobileSettingsScreen.java");
+        check(
+                accountSrc.contains("\"netdisk-sync-all-sources\"")
+                        && !accountSrc.contains("LoginShow.show(")
+                        && PluginDialogStyler.isExemptTagForTest("mobile-drawer"),
+                "Pillar 14: AccountPanel replaces LoginShow with mobile bottom sheet & wires netdisk-sync-all-sources");
+        check(
+                settingsSrc.contains("CloudSyncDialog.compactSettingsBadge(a)")
+                        && settingsSrc.contains("showPlaybackAvSheet(")
+                        && settingsSrc.contains("showPlaybackExtraSheet(")
+                        && settingsSrc.contains("buildCompactContactGridCard(")
+                        && settingsSrc.contains("\"ms-netdisk-sync-all\""),
+                "Pillar 14: MobileSettingsScreen uses compact status badge, focused playback sheets, 2x2 contact grid & cookie sync row");
     }
 }

@@ -47,6 +47,8 @@ import org.json.JSONObject;
  * - Optional title purification ({@link EpisodeNameCleaner#cleanSearchTitle}).
  */
 final class MobileSearchPage {
+    private static final int RESULTS_PER_PAGE = 24;
+
     static final class Hit {
         final Cms.Site site;
         final Cms.Video video;
@@ -72,6 +74,8 @@ final class MobileSearchPage {
         private int doneCount;
         private String status = "";
         private String selectedSiteFilter = "";
+        private int resultPage;
+        private final Map<String, SearchRanking.TitleRank> titleRanks = new LinkedHashMap<>();
         volatile boolean cancelled;
         volatile ExecutorService pool;
         volatile SearchCoordinator coordinator;
@@ -206,6 +210,7 @@ final class MobileSearchPage {
         }
 
         synchronized void setSelectedSiteFilter(String siteKey) {
+            resultPage = 0;
             this.selectedSiteFilter = siteKey == null ? "" : siteKey;
         }
 
@@ -305,6 +310,19 @@ final class MobileSearchPage {
     private static SearchSession activeSession;
 
     private MobileSearchPage() {}
+
+    static Map<String, Cms.Config> snapshotCachedDepotConfigs() {
+        synchronized (DEPOT_CONFIG_CACHE) {
+            return new LinkedHashMap<String, Cms.Config>(DEPOT_CONFIG_CACHE);
+        }
+    }
+
+    static void putCachedDepotConfig(String url, Cms.Config cfg) {
+        if (url == null || url.trim().isEmpty() || cfg == null) return;
+        synchronized (DEPOT_CONFIG_CACHE) {
+            DEPOT_CONFIG_CACHE.put(url.trim(), cfg);
+        }
+    }
 
     static int resolveSearchGridColumns(float rightPaneWidthDp) {
         if (rightPaneWidthDp >= 560f) return 4;
@@ -654,7 +672,10 @@ final class MobileSearchPage {
                         }
                         List<Hit> snapshot =
                                 SearchRanking.rankAndFilter(
-                                        session.snapshotHits(), session.keyword, session.exactMode);
+                                        session.snapshotHits(),
+                                        session.keyword,
+                                        session.exactMode,
+                                        session.titleRanks);
                         if (snapshot.isEmpty()) {
                             renderPlan.reset();
                             filterContainerRef[0] = null;
@@ -704,7 +725,9 @@ final class MobileSearchPage {
                         // rows when later batches arrive; rebuild in that case so ranking stays
                         // strictly exact-first. In exact mode every hit is exact, so incremental
                         // append preserves scroll position without jitter.
-                        boolean allowIncremental = !diff.fullRebuild && session.exactMode;
+                        boolean paginated = snapshot.size() > RESULTS_PER_PAGE;
+                        boolean allowIncremental =
+                                !diff.fullRebuild && session.exactMode && !paginated;
 
                         if (allowIncremental && listContainerRef[0] != null) {
                             // Incremental path (#45): preserve ScrollView, scrollY, and existing
@@ -803,7 +826,8 @@ final class MobileSearchPage {
                             shell.bindScrollBehavior(rightSv);
                             LinearLayout rightCol = a.vertical();
                             rightCol.setPadding(a.dp(4), a.dp(4), 0, bottomPad);
-                            populateHitRowsRange(a, rightCol, snapshot, 0, curFilter, gridCols);
+                            populateResultPage(
+                                    a, rightCol, snapshot, curFilter, gridCols, session, this);
                             rightSv.addView(rightCol);
                             split.addView(rightSv, new LinearLayout.LayoutParams(0, -1, 1f));
                             filterContainerRef[0] = leftCol;
@@ -853,7 +877,8 @@ final class MobileSearchPage {
                             shell.bindScrollBehavior(listSv);
                             LinearLayout listCol = a.vertical();
                             listCol.setPadding(0, a.dp(2), 0, bottomPad);
-                            populateHitRowsRange(a, listCol, snapshot, 0, curFilter, gridCols);
+                            populateResultPage(
+                                    a, listCol, snapshot, curFilter, gridCols, session, this);
                             listSv.addView(listCol);
                             vBox.addView(listSv, new LinearLayout.LayoutParams(-1, 0, 1f));
                             filterContainerRef[0] = chipRow;
@@ -1297,6 +1322,57 @@ final class MobileSearchPage {
         return tv;
     }
 
+    private static void populateResultPage(
+            MainActivity a,
+            LinearLayout parent,
+            List<Hit> ranked,
+            String filter,
+            int columns,
+            SearchSession session,
+            Runnable redraw) {
+        List<Hit> matches = ranked;
+        if (!filter.isEmpty()) {
+            matches = new ArrayList<>();
+            for (Hit hit : ranked) {
+                if (filter.equals(hit.site.key)) matches.add(hit);
+            }
+        }
+        int lastPage = Math.max(0, (matches.size() - 1) / RESULTS_PER_PAGE);
+        int page = Math.min(session.resultPage, lastPage);
+        int start = page * RESULTS_PER_PAGE;
+        int end = Math.min(start + RESULTS_PER_PAGE, matches.size());
+        populateHitRowsRange(a, parent, matches.subList(start, end), 0, "", columns);
+        if (lastPage == 0) return;
+        LinearLayout controls = a.row();
+        if (page > 0) {
+            addPlatformFilterItem(
+                    a,
+                    controls,
+                    "上一页",
+                    false,
+                    false,
+                    () -> {
+                        session.resultPage = page - 1;
+                        redraw.run();
+                    });
+        }
+        controls.addView(
+                a.text((page + 1) + " / " + (lastPage + 1), 13, MobileTheme.of(a).textSecondary));
+        if (page < lastPage) {
+            addPlatformFilterItem(
+                    a,
+                    controls,
+                    "下一页",
+                    false,
+                    false,
+                    () -> {
+                        session.resultPage = page + 1;
+                        redraw.run();
+                    });
+        }
+        parent.addView(controls);
+    }
+
     private static void populateHitRowsRange(
             MainActivity a,
             LinearLayout parent,
@@ -1457,6 +1533,12 @@ final class MobileSearchPage {
         final int[] activeTab = {hasDepots ? 0 : 1};
         final LinearLayout bodyHost = a.vertical();
 
+        final List<Cms.Site> scopeSites = new ArrayList<>();
+        for (Cms.Site site : a.config.sites) {
+            if (site != null && a.available(site) && site.searchable) scopeSites.add(site);
+        }
+        final int[] pageIndex = {0};
+        final int pageSize = 12;
         final Runnable[] renderCards = new Runnable[1];
         renderCards[0] =
                 () -> {
@@ -1465,8 +1547,39 @@ final class MobileSearchPage {
                     int gap = a.dp(8);
                     LinearLayout row = null;
                     int colIdx = 0;
-                    if (activeTab[0] == 0 && hasDepots) {
-                        for (int i = 0; i < depots.length(); i++) {
+                    boolean showDepots = activeTab[0] == 0 && hasDepots;
+                    int count = showDepots ? depots.length() : scopeSites.size();
+                    int pages = Math.max(1, (count + pageSize - 1) / pageSize);
+                    int start = pageIndex[0] * pageSize;
+                    int end = Math.min(count, start + pageSize);
+                    if (pages > 1) {
+                        LinearLayout pager = a.row();
+                        for (int delta : new int[] {-1, 0, 1}) {
+                            TextView button =
+                                    a.text(
+                                            delta < 0
+                                                    ? "上一页"
+                                                    : delta > 0
+                                                            ? "下一页"
+                                                            : (pageIndex[0] + 1) + " / " + pages,
+                                            13,
+                                            p.textPrimary);
+                            button.setGravity(Gravity.CENTER);
+                            pager.addView(button, new LinearLayout.LayoutParams(0, a.dp(44), 1f));
+                            if (delta == 0) continue;
+                            int target = pageIndex[0] + delta;
+                            button.setEnabled(target >= 0 && target < pages);
+                            button.setAlpha(button.isEnabled() ? 1f : 0.35f);
+                            button.setOnClickListener(
+                                    v -> {
+                                        pageIndex[0] = target;
+                                        renderCards[0].run();
+                                    });
+                        }
+                        bodyHost.addView(pager);
+                    }
+                    if (showDepots) {
+                        for (int i = start; i < end; i++) {
                             JSONObject dep = depots.optJSONObject(i);
                             if (dep == null) continue;
                             final String dUrl = dep.optString("url", "").trim();
@@ -1501,8 +1614,8 @@ final class MobileSearchPage {
                             colIdx++;
                         }
                     } else {
-                        for (final Cms.Site s : a.config.sites) {
-                            if (s == null || !a.available(s) || !s.searchable) continue;
+                        for (int i = start; i < end; i++) {
+                            final Cms.Site s = scopeSites.get(i);
                             final boolean checked = SELECTED_SITE_KEYS.contains(s.key);
                             if (row == null || colIdx >= cols) {
                                 row = a.row();
@@ -1549,6 +1662,7 @@ final class MobileSearchPage {
                             activeTab[0],
                             idx -> {
                                 activeTab[0] = idx;
+                                pageIndex[0] = 0;
                                 renderCards[0].run();
                             });
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
@@ -1590,11 +1704,7 @@ final class MobileSearchPage {
                             if (!u.isEmpty()) SELECTED_DEPOT_URLS.add(u);
                         }
                     } else {
-                        for (Cms.Site s : a.config.sites) {
-                            if (s != null && a.available(s) && s.searchable) {
-                                SELECTED_SITE_KEYS.add(s.key);
-                            }
-                        }
+                        for (Cms.Site s : scopeSites) SELECTED_SITE_KEYS.add(s.key);
                     }
                     renderCards[0].run();
                     if (onUpdated != null) onUpdated.run();
