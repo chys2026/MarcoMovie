@@ -12,10 +12,12 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import com.pilipala.marcomovie.hud.EpisodeHoldSwitchOverlay;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -44,8 +46,23 @@ final class PlaybackController {
                     });
     static final ExecutorService STORAGE_EXECUTOR = WatchHistory.STORAGE_EXECUTOR;
     private static final long DISK_SAVE_INTERVAL_MS = 15000L;
+    private static final Map<MainActivity, Boolean> SHORT_DRAMA_SESSIONS =
+            Collections.synchronizedMap(new WeakHashMap<MainActivity, Boolean>());
 
     private PlaybackController() {}
+
+    static void setShortDramaMode(MainActivity a, boolean enabled) {
+        if (a == null) return;
+        if (enabled) {
+            SHORT_DRAMA_SESSIONS.put(a, Boolean.TRUE);
+        } else {
+            SHORT_DRAMA_SESSIONS.remove(a);
+        }
+    }
+
+    static boolean isShortDramaMode(MainActivity a) {
+        return a != null && Boolean.TRUE.equals(SHORT_DRAMA_SESSIONS.get(a));
+    }
 
     static WatchHistory.Entry cloneBookmark(WatchHistory.Entry src) {
         return WatchHistory.cloneEntry(src);
@@ -289,6 +306,14 @@ final class PlaybackController {
             return targetLine.episodes.get(idx);
         }
         return targetLine.episodes.get(0);
+    }
+
+    static void openUcSharePage(MainActivity a, String page) {
+        try {
+            a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            a.toast("请安装可打开 UC 官方分享的浏览器");
+        }
     }
 
     static void resolvePlayer(
@@ -704,6 +729,30 @@ final class PlaybackController {
         return NetdiskStore.DRIVE_QUARK;
     }
 
+    private static String pluginMessage(JSONObject result) {
+        try {
+            return result.optString("message", result.optString("msg", "播放失败"));
+        } catch (Exception e) {
+            return "播放失败";
+        }
+    }
+
+    static boolean netdiskLoginRequired(JSONObject result) {
+        try {
+            int code = result.optInt("code", -1);
+            String msg = result.optString("msg", result.optString("message", ""));
+            return code == 401 || code == 403
+                    || msg.contains("需要登录")
+                    || msg.contains("未登录")
+                    || msg.contains("请先登录")
+                    || msg.contains("token")
+                    || msg.contains("session expired")
+                    || msg.contains("overdue");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Path 1 (播放页扫码): offers one-scan QR auth and automatically retries original subscription & line. */
     private static void offerPlayerNetdiskQrRetry(
             final MainActivity a,
@@ -1113,6 +1162,59 @@ final class PlaybackController {
         a.playbackControls.subtitle.setVisibility(View.GONE);
         a.playbackControls.danmaku.setVisibility(View.GONE);
         a.miniDetails = new MiniDetails(a);
+    }
+
+    static boolean returnToPortraitInline(MainActivity a) {
+        InlineReturn session = a.fullscreenInlineReturn;
+        Cms.Line line = a.activeLine;
+        Cms.Episode episode = a.activeEpisode;
+        if (a.isTvDevice() || a.isPortrait() || a.playerLocked || a.miniMode
+                || a.current == null || !a.current.player || a.isLive() || a.isCast()
+                || session == null || line == null || episode == null) return false;
+
+        int position = a.player == null ? 0 : a.player.getCurrentPosition();
+        int resume = resolveFallbackResumePosition(position, a.resumeAt,
+                a.playingBookmark == null ? 0 : a.playingBookmark.position);
+        boolean paused = a.prepared && !a.playing;
+        boolean resolvingNewEpisode = a.playbackLoading != null;
+        JSONObject media = session.resolved.media;
+        int epNumber = Math.max(1, line.episodes.indexOf(episode) + 1);
+        a.inlineReturnLeaseId = resolvingNewEpisode ? "" : media.optString("_cloudLeaseId", "");
+        boolean handedOff = false;
+        try {
+            a.cancelPageRequests();
+            a.clearPlaybackLoading();
+            a.changingMiniEpisode = false;
+            setShortDramaMode(a, false);
+            a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            if (a.usableWidth > a.usableHeight && a.usableHeight > 0) {
+                int width = a.usableWidth;
+                a.usableWidth = a.usableHeight;
+                a.usableHeight = width;
+            }
+            MainActivity.Screen previous = a.back.peek();
+            if (previous != null && previous.mobileDetail) {
+                a.current = a.back.pop();
+            } else {
+                a.current = new MainActivity.Screen(() -> a.detail(session.site, session.video, session.video));
+            }
+            a.detail(session.site, session.video, session.video);
+            a.restore(a.current);
+            MobileInlinePlayer inline = MobileDetailScreen.obtainInlinePlayer(a);
+            if (inline == null) return true;
+            a.resumeAt = resume;
+            inline.startEpisode(session.site, session.video, line, episode,
+                    media.optInt("_tmdbId"), media.optBoolean("_isTv", true),
+                    media.optInt("_seasonNum", 1), epNumber,
+                    resolvingNewEpisode ? null : session.resolved, paused);
+            handedOff = true;
+            return true;
+        } finally {
+            if (!handedOff && !a.inlineReturnLeaseId.isEmpty()) {
+                PersonalNetdiskBrowser.releaseActiveLeaseExcept("");
+            }
+            a.inlineReturnLeaseId = "";
+        }
     }
 
     static void expandPlayback(MainActivity a) {
