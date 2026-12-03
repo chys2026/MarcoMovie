@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -274,6 +275,17 @@ public final class WebViewJsEngine implements SourceEngine {
             try {
                 if (!Cms.isHttp(url)) {
                     return out.put("code", 0).put("content", "").toString();
+                }
+                // WebView 自定义广告域名拦截：用户在设置中填写的主机名将被拦截
+                try {
+                    SharedPreferences prefs = app.getSharedPreferences(Prefs.MOBILE_FILE, 0);
+                    if (prefs.getBoolean(Prefs.AD_BLOCK_ENABLED, false)) {
+                        List<String> rules = AdBlockRules.parse(prefs.getString(Prefs.AD_BLOCK_HOSTS, ""));
+                        if (AdBlockRules.blocks(url, rules)) {
+                            return out.put("code", 0).put("content", "").put("blocked", true).toString();
+                        }
+                    }
+                } catch (Exception ignored) {
                 }
                 JSONObject opt =
                         (optJson == null || optJson.isEmpty())
