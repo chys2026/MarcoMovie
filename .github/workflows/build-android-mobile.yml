@@ -129,12 +129,12 @@ jobs:
               -H "Content-Type: $CT" \
               --data-binary @"$f" \
               "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
-import sys,json
-try:
-    d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
-except Exception as e:
-    line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
-" || true
+              import sys,json
+              try:
+                  d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
+              except Exception as e:
+                  line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
+              " || true
           done
 
           # 再次上传 APK（万一下次 sha256 没上传上来） -- 这里复用前面变量
@@ -145,12 +145,12 @@ except Exception as e:
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @"$APK_FILE" \
               "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" | python3 -c "
-import sys,json
-try:
-    d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
-except Exception as e:
-    line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
-" || true
+              import sys,json
+              try:
+                  d=json.load(sys.stdin); print('  ->', d.get('name'), 'OK (size', d.get('size'), ')')
+              except Exception as e:
+                  line=sys.stdin.read()[:200]; print('  -> FAILED:', line)
+              " || true
           fi
 
           echo "Published: https://github.com/${REPO}/releases/tag/$TAG"
