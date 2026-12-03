@@ -90,7 +90,7 @@ jobs:
               --latest=false
           fi
 
-          RELEASE_ID=$(gh release view "$TAG" --json id -r '.id')
+          RELEASE_ID=$(gh release view "$TAG" --json id --jq '.id')
           echo "Release $TAG id=$RELEASE_ID"
 
           # 读取实际存在的文件，构造下载文件名：dist/MarcoMovie-${MOBVER}-android-mobile.apk
