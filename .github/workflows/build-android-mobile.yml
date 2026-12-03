@@ -64,9 +64,9 @@ jobs:
           retention-days: 30
           path: |
             dist/MarcoMovie-*-android-mobile.apk
-            dist/MarcoMobile-*-android-mobile.apk.sha256
-            dist/MarcoMobile-*-mobile.apk
-            dist/MarcoMobile-*-mobile.apk.sha256
+            dist/MarcoMovie-*-android-mobile.apk.sha256
+            dist/MarcoMovie-*-mobile.apk
+            dist/MarcoMovie-*-mobile.apk.sha256
             android-mobile/build/build-validation.json
 
       - name: Read built version
@@ -95,7 +95,7 @@ jobs:
 
           # 读取实际存在的文件，构造下载文件名：dist/MarcoMovie-${MOBVER}-android-mobile.apk
           APK_FILE="dist/MarcoMovie-${MOBVER}-android-mobile.apk"
-          SHA_FILE="dist/MarcoMobile-${MOBVER}-android-mobile.apk.sha256"
+          SHA_FILE="dist/MarcoMovie-${MOBVER}-android-mobile.apk.sha256"
 
           # 先检查文件是否存在
           if [ ! -f "$APK_FILE" ]; then
