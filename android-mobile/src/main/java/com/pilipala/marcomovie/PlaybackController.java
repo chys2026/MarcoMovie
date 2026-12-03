@@ -124,8 +124,13 @@ final class PlaybackController {
         try {
             List<Cms.SniffRule> sniffRules =
                     a.config != null ? a.config.rules : java.util.Collections.emptyList();
-            List<String> adHosts =
-                    a.config != null ? a.config.ads : java.util.Collections.emptyList();
+            List<String> adHosts = new java.util.ArrayList<>();
+            if (a.config != null && a.config.ads != null) adHosts.addAll(a.config.ads);
+            if (a.mobilePrefs().getBoolean(Prefs.AD_BLOCK_ENABLED, false)) {
+                adHosts.addAll(
+                        AdBlockRules.parse(
+                                a.mobilePrefs().getString(Prefs.AD_BLOCK_HOSTS, "")));
+            }
             String clickJs = ep.media != null ? ep.media.optString("click", "") : "";
             a.webResolver =
                     new WebResolver(

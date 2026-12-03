@@ -116,6 +116,62 @@ final class MobileSettingsScreen {
         shell.switchTab(MobileRootShell.TAB_SETTINGS);
     }
 
+    private static int customHostCount(MainActivity a) {
+        try {
+            return AdBlockRules.parse(
+                            a.mobilePrefs().getString(Prefs.AD_BLOCK_HOSTS, ""))
+                    .size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static void showAdBlockRulesSheet(MobileRootShell shell, ScrollView sv) {
+        final MainActivity a = shell.a;
+        final MobileTheme.Palette p = MobileTheme.of(a);
+        LinearLayout content = a.vertical();
+        TextView help =
+                a.text(
+                        "每行填写一个主机名，可使用 *.example.com；仅拦截匹配的 WebView 子请求。不要填写视频/CDN 主站。",
+                        13f,
+                        p.textSecondary);
+        help.setLineSpacing(a.dp(2), 1f);
+        content.addView(help, new LinearLayout.LayoutParams(-1, -2));
+        a.gap(content, 10);
+        EditText input = new EditText(a);
+        input.setTextColor(p.textPrimary);
+        input.setHintTextColor(p.textTertiary);
+        input.setTextSize(14f);
+        input.setHint("ads.example.com\\n*.tracking.example");
+        input.setSingleLine(false);
+        input.setMinLines(5);
+        input.setMaxLines(10);
+        input.setGravity(Gravity.TOP | Gravity.LEFT);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(10));
+        input.setBackground(MobileTheme.subtleBg(a, 12));
+        String initial = a.mobilePrefs().getString(Prefs.AD_BLOCK_HOSTS, "");
+        if (initial != null && !initial.isEmpty()) input.setText(initial);
+        content.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final MobileBottomSheet.SheetHandle[] handle = new MobileBottomSheet.SheetHandle[1];
+        handle[0] =
+                MobileBottomSheet.showHandle(
+                        a,
+                        "广告域名规则",
+                        "最多 256 条；规则独立于 HLS 切片过滤。",
+                        "保存",
+                        () -> {
+                            String safe = AdBlockRules.sanitize(input.getText().toString());
+                            a.mobilePrefs().edit().putString(Prefs.AD_BLOCK_HOSTS, safe).apply();
+                            if (handle[0] != null && handle[0].dialog != null) {
+                                handle[0].dialog.dismiss();
+                            }
+                            reloadPreservingScroll(shell, sv);
+                        },
+                        content,
+                        true);
+    }
+
     private static void applyThemePreservingScroll(MainActivity a, ScrollView sv) {
         if (sv != null) {
             a.pendingSettingsScrollY = sv.getScrollY();
@@ -1662,8 +1718,9 @@ final class MobileSettingsScreen {
         int videoOut = a.prefs.getInt(Prefs.VIDEO_OUTPUT, 0);
         boolean hlsProxy = a.prefs.getBoolean(Prefs.HLS_PROXY_ENABLED, true);
         boolean hlsAd = a.prefs.getBoolean(Prefs.HLS_AD_STRIP, false);
+        boolean adBlockEnabled = a.mobilePrefs().getBoolean(Prefs.AD_BLOCK_ENABLED, false);
         boolean nonDefault =
-                tunneled || swAudio || preferAac || videoOut != 0 || !hlsProxy || hlsAd;
+                tunneled || swAudio || preferAac || videoOut != 0 || !hlsProxy || hlsAd || adBlockEnabled;
         boolean expandAdv =
                 shouldAutoExpandAdvanced(
                         EXPANDED_ADVANCED.contains(MobileSettingsIndex.SUB_PLAYBACK),
@@ -1674,7 +1731,8 @@ final class MobileSettingsScreen {
                         "ms-prefer-aac",
                         "ms-video-output",
                         "ms-hls-proxy",
-                        "ms-hls-ad");
+                        "ms-hls-ad",
+                        "ms-ad-block");
 
         List<View> advRows = new ArrayList<>();
         advRows.add(
@@ -1741,6 +1799,24 @@ final class MobileSettingsScreen {
                         Prefs.HLS_AD_STRIP,
                         false,
                         null));
+        advRows.add(
+                mobileToggleRow(
+                        a,
+                        "ms-ad-block",
+                        MobileIcons.IC_FILTER,
+                        TINT_CORAL,
+                        "启用自定义广告域名拦截 (WebView)",
+                        Prefs.AD_BLOCK_ENABLED,
+                        false,
+                        null));
+        advRows.add(
+                MobileSectionGroup.navRow(
+                        a,
+                        MobileIcons.IC_FILTER,
+                        TINT_CORAL,
+                        "管理广告域名规则",
+                        customHostCount(a) + " 条",
+                        () -> showAdBlockRulesSheet(shell, sv)));
         addCollapsibleAdvancedSection(
                 a, body, MobileSettingsIndex.SUB_PLAYBACK, expandAdv, nonDefault, null, advRows);
     }

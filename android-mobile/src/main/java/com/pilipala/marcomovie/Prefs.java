@@ -134,6 +134,8 @@ final class Prefs {
     static final String HDR_TONE_MAPPING = "hdr_tone_mapping";
     static final String HLS_PROXY_ENABLED = "hls_proxy_enabled";
     static final String HLS_AD_STRIP = "hls_ad_strip";
+    static final String AD_BLOCK_ENABLED = "ad_block_enabled";
+    static final String AD_BLOCK_HOSTS = "ad_block_hosts";
     static final String MEDIA_CACHE_MB = "media_cache_mb";
     static final String LOUDNESS_BOOST = "loudness_boost";
     static final String WEBVIEW_JS_FALLBACK = "webview_js_fallback";
@@ -317,6 +319,8 @@ final class Prefs {
         DANMAKU_OPACITY,
         DANMAKU_SPEED,
         DANMAKU_SOURCES_JSON,
+        AD_BLOCK_ENABLED,
+        AD_BLOCK_HOSTS,
         MOBILE_HOME_SECTION_HIDDEN,
         MOBILE_HOME_SECTION_ORDER,
         MOBILE_SEARCH_EXACT_MODE,
@@ -412,7 +416,8 @@ final class Prefs {
                                     HDR_TONE_MAPPING,
                                     HLS_PROXY_ENABLED,
                                     HLS_AD_STRIP,
-                                    WEBVIEW_JS_FALLBACK,
+                                    HLS_AD_STRIP,
+                                    AD_BLOCK_ENABLED,
                                     NATIVE_PYTHON_ENABLED,
                                     SUBSCRIPTION_AUTO_UPDATE)));
 
