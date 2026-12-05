@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
  * 与 MXboxS-Webhtv-Mobile 兼容的 HLS 去广告规则引擎。
  * 规则文件：assets/rules/hls_rules.json（schemaVersion 2）
  *
+ * 若 assets 文件缺失或为空，自动回退到内置默认规则（开箱即用，无需用户配置）。
+ *
  * 广告识别信号（任意命中即计入 signals，达 minimumSignals 则清理该分段）：
  *   1. hostSuffixes / segmentUrlRegex —— 分段 URL 主机或路径匹配
  *   2. minDuration / maxDuration —— 分段时长区间（秒）
@@ -29,6 +31,101 @@ import java.util.regex.Pattern;
  */
 public final class HlsAdRuleSet {
 
+    /** 内置默认规则（assets/rules/hls_rules.json 为空或缺失时自动生效）。 */
+    private static final String DEFAULT_RULES_JSON = "{\n"
+            + "  \"schemaVersion\": 2,\n"
+            + "  \"packageId\": \"marcomovie-builtin-hls-default\",\n"
+            + "  \"version\": 1,\n"
+            + "  \"rules\": [\n"
+            + "    {\n"
+            + "      \"id\": \"hls-ad-url-keywords\",\n"
+            + "      \"name\": \"广告 URL 关键字自动识别（内置）\",\n"
+            + "      \"version\": 1,\n"
+            + "      \"enabledByDefault\": true,\n"
+            + "      \"enabled\": true,\n"
+            + "      \"playlistHostSuffixes\": [],\n"
+            + "      \"playlistHostRegex\": [],\n"
+            + "      \"hostSuffixes\": [],\n"
+            + "      \"segmentUrlRegex\": [\n"
+            + "        \"(?i)(^|[?&_\\\\-])(ad|ads|advert|advertisement|commercial|spot|promo|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|bumper|trailer|break)[\\\\?&_\\\\-]\",\n"
+            + "        \"(?i)\\\\b(ad|ads|adspot|advert|commercial|spot|promo|preroll|midroll|postroll)\\\\b\"\n"
+            + "      ],\n"
+            + "      \"minDuration\": 1.0,\n"
+            + "      \"maxDuration\": 60.0,\n"
+            + "      \"requireDiscontinuity\": false,\n"
+            + "      \"requireCrossDomain\": false,\n"
+            + "      \"minimumSignals\": 1\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"hls-ad-short-discontinuity\",\n"
+            + "      \"name\": \"短时长 + 不连续标记广告（内置）\",\n"
+            + "      \"version\": 1,\n"
+            + "      \"enabledByDefault\": true,\n"
+            + "      \"enabled\": true,\n"
+            + "      \"playlistHostSuffixes\": [],\n"
+            + "      \"playlistHostRegex\": [],\n"
+            + "      \"hostSuffixes\": [],\n"
+            + "      \"segmentUrlRegex\": [],\n"
+            + "      \"minDuration\": 1.0,\n"
+            + "      \"maxDuration\": 15.0,\n"
+            + "      \"requireDiscontinuity\": true,\n"
+            + "      \"requireCrossDomain\": false,\n"
+            + "      \"minimumSignals\": 2\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"hls-ad-cross-domain-short\",\n"
+            + "      \"name\": \"跨域短时长广告分段（内置）\",\n"
+            + "      \"version\": 1,\n"
+            + "      \"enabledByDefault\": true,\n"
+            + "      \"enabled\": true,\n"
+            + "      \"playlistHostSuffixes\": [],\n"
+            + "      \"playlistHostRegex\": [],\n"
+            + "      \"hostSuffixes\": [],\n"
+            + "      \"segmentUrlRegex\": [],\n"
+            + "      \"minDuration\": 1.0,\n"
+            + "      \"maxDuration\": 30.0,\n"
+            + "      \"requireDiscontinuity\": false,\n"
+            + "      \"requireCrossDomain\": true,\n"
+            + "      \"minimumSignals\": 2\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"hls-ad-known-domains\",\n"
+            + "      \"name\": \"已知广告服务器域名（内置）\",\n"
+            + "      \"version\": 1,\n"
+            + "      \"enabledByDefault\": true,\n"
+            + "      \"enabled\": true,\n"
+            + "      \"playlistHostSuffixes\": [],\n"
+            + "      \"playlistHostRegex\": [],\n"
+            + "      \"hostSuffixes\": [\n"
+            + "        \"googlevideo.com\",\n"
+            + "        \"googlesyndication.com\",\n"
+            + "        \"doubleclick.net\",\n"
+            + "        \"adnxs.com\",\n"
+            + "        \"rubiconproject.com\",\n"
+            + "        \"openx.net\",\n"
+            + "        \"pubmatic.com\",\n"
+            + "        \"indexww.com\",\n"
+            + "        \"spotx.tv\",\n"
+            + "        \"tremorhub.com\",\n"
+            + "        \"brightcove.com\",\n"
+            + "        \"jwplatform.com\",\n"
+            + "        \"flowplayer.org\",\n"
+            + "        \"kaltura.com\",\n"
+            + "        \"akamaized.net\",\n"
+            + "        \"cloudfront.net\"\n"
+            + "      ],\n"
+            + "      \"segmentUrlRegex\": [\n"
+            + "        \"(?i)\\\\b(ad|ads|advert|commercial|spot|promo|preroll|midroll|postroll)\\\\b\"\n"
+            + "      ],\n"
+            + "      \"minDuration\": 1.0,\n"
+            + "      \"maxDuration\": 60.0,\n"
+            + "      \"requireDiscontinuity\": false,\n"
+            + "      \"requireCrossDomain\": true,\n"
+            + "      \"minimumSignals\": 1\n"
+            + "    }\n"
+            + "  ]\n"
+            + "}";
+
     private static final Gson GSON = new Gson();
     private static final String ASSET_PATH = "rules/hls_rules.json";
 
@@ -37,21 +134,29 @@ public final class HlsAdRuleSet {
 
     private HlsAdRuleSet() {}
 
-    /** 从 Assets 加载规则集。 */
+    /** 从 Assets 加载规则集。若外部文件缺失或为空，自动回退到内置默认规则。 */
     public static HlsAdRuleSet load(android.content.Context ctx) {
+        HlsAdRuleSet set = new HlsAdRuleSet();
         try {
             InputStream is = ctx.getAssets().open(ASSET_PATH);
             String json = readFully(is);
             is.close();
-            return fromJson(json);
+            set.parse(json);
+            set.loaded = true;
         } catch (Exception e) {
-            HlsAdRuleSet empty = new HlsAdRuleSet();
-            empty.loaded = false;
-            return empty;
+            // 文件缺失，保持空规则，下面会回退到默认规则
+            set.loaded = false;
         }
+
+        // 若外部规则为空，回退到内置默认规则（真正的内置，开箱即用）
+        if (set.rules.isEmpty()) {
+            set.parse(DEFAULT_RULES_JSON);
+            set.loaded = true;
+        }
+        return set;
     }
 
-    /** 从 JSON 字符串构建规则集（无需 Context）。 */
+    /** 从 JSON 字符串构建规则集（无需 Context）。若 JSON 规则为空，回退到内置默认规则。 */
     public static HlsAdRuleSet fromJson(String json) {
         HlsAdRuleSet set = new HlsAdRuleSet();
         try {
@@ -59,6 +164,10 @@ public final class HlsAdRuleSet {
             set.loaded = true;
         } catch (Exception ignored) {
             set.loaded = false;
+        }
+        if (set.rules.isEmpty()) {
+            set.parse(DEFAULT_RULES_JSON);
+            set.loaded = true;
         }
         return set;
     }
@@ -192,7 +301,7 @@ public final class HlsAdRuleSet {
             }
         }
 
-        // 把被标记移除的分段及其紧邻前置的 #EXTINF 行一并移除，避免孤立标签
+        // 把被标记移除的分段及其紧邻前置的 #EXTINF / #EXT-X-DISCONTINUITY 行一并移除，避免孤立标签
         boolean[] finalRemove = remove.clone();
         for (int i = 0; i < n; i++) {
             if (remove[i] && isSegment[i]) {
