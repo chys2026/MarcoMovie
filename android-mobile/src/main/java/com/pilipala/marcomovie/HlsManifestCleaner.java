@@ -3,15 +3,15 @@ package com.pilipala.marcomovie;
 import java.math.BigInteger;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
- * 与 MXboxS-Webhtv-Mobile 兼容的 HLS 清单纯文本去广告清理器。
+ * 与 MXboxS-Webhtv-Mobile 兼容的 HLS 清单纯文本去广告清理器（Java 8 兼容）。
  * 网络获取和 URI 代理重写保持在该类之外。
  */
 public final class HlsManifestCleaner {
@@ -51,19 +51,21 @@ public final class HlsManifestCleaner {
             int removedCount = 0;
             double mediaOffsetSec = 0;
             double removedDurationSec = 0;
-            Map<String, Long> ruleCounts = new LinkedHashMap<>();
-            List<RemovedSegment> removedSegments = new ArrayList<>();
+            Map<String, Long> ruleCounts = new LinkedHashMap<String, Long>();
+            List<RemovedSegment> removedSegments = new ArrayList<RemovedSegment>();
             for (Node node : nodes) {
-                if (!(node instanceof Segment segment)) {
+                if (!(node instanceof Segment)) {
                     continue;
                 }
+                Segment segment = (Segment) node;
                 segmentCount++;
                 Rule matchedRule = matchRule(baseUrl, segment, rules);
                 if (matchedRule != null) {
                     segment.removed = true;
                     removedCount++;
                     removedDurationSec += segment.durationSec;
-                    ruleCounts.merge(matchedRule.id, 1L, Long::sum);
+                    Long prev = ruleCounts.get(matchedRule.id);
+                    ruleCounts.put(matchedRule.id, prev == null ? 1L : prev + 1);
                     URI resolved = URI.create(baseUrl).resolve(segment.uri);
                     String host = resolved.getHost() == null ? "" : resolved.getHost();
                     removedSegments.add(new RemovedSegment(host, matchedRule.id,
@@ -84,9 +86,10 @@ public final class HlsManifestCleaner {
             if (!manifest.contains("#EXT-X-ENDLIST")) {
                 boolean retainedSeen = false;
                 for (Node node : nodes) {
-                    if (!(node instanceof Segment segment)) {
+                    if (!(node instanceof Segment)) {
                         continue;
                     }
+                    Segment segment = (Segment) node;
                     if (segment.removed) {
                         if (retainedSeen) {
                             return Result.fallback(manifest);
@@ -130,8 +133,8 @@ public final class HlsManifestCleaner {
     private static List<Node> parse(String manifest) {
         String normalized = manifest.replace("\r\n", "\n").replace('\r', '\n');
         String[] lines = normalized.split("\n", -1);
-        List<Node> nodes = new ArrayList<>();
-        List<String> pending = new ArrayList<>();
+        List<Node> nodes = new ArrayList<Node>();
+        List<String> pending = new ArrayList<String>();
         boolean discontinuityBefore = false;
         for (String line : lines) {
             if (line.isEmpty() && pending.isEmpty()) {
@@ -148,7 +151,7 @@ public final class HlsManifestCleaner {
             }
             if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
                 if (hasExtInf(pending)) {
-                    nodes.add(new Segment(new ArrayList<>(pending), line,
+                    nodes.add(new Segment(new ArrayList<String>(pending), line,
                             duration(pending), discontinuityBefore));
                     pending.clear();
                     discontinuityBefore = false;
@@ -234,8 +237,6 @@ public final class HlsManifestCleaner {
         return null;
     }
 
-
-
     private static boolean matchesHost(String host, List<String> suffixes) {
         for (String suffix : suffixes) {
             String value = suffix.toLowerCase(Locale.US);
@@ -246,8 +247,8 @@ public final class HlsManifestCleaner {
         return false;
     }
 
-    private static boolean matchesPattern(String url, List<Pattern> patterns) {
-        for (Pattern pattern : patterns) {
+    private static boolean matchesPattern(String url, List<java.util.regex.Pattern> patterns) {
+        for (java.util.regex.Pattern pattern : patterns) {
             if (pattern.matcher(url).find()) {
                 return true;
             }
@@ -260,12 +261,17 @@ public final class HlsManifestCleaner {
         StringBuilder output = new StringBuilder();
         for (int i = 0; i < nodes.size(); i++) {
             Node node = nodes.get(i);
-            if (node instanceof Segment segment && segment.removed) {
-                continue;
-            }
-            if (node instanceof Line line && isSegmentPrefix(line.value)
-                    && prefixesRemovedSegment(nodes, i)) {
-                continue;
+            if (node instanceof Segment) {
+                Segment segment = (Segment) node;
+                if (segment.removed) {
+                    continue;
+                }
+            } else if (node instanceof Line) {
+                Line line = (Line) node;
+                if (isSegmentPrefix(line.value)
+                        && prefixesRemovedSegment(nodes, i)) {
+                    continue;
+                }
             }
             for (String line : node.lines()) {
                 output.append(rewriteSequence(line, mediaSequenceIncrement,
@@ -312,11 +318,16 @@ public final class HlsManifestCleaner {
     private static boolean prefixesRemovedSegment(List<Node> nodes, int index) {
         for (int i = index + 1; i < nodes.size(); i++) {
             Node next = nodes.get(i);
-            if (next instanceof Segment segment) {
+            if (next instanceof Segment) {
+                Segment segment = (Segment) next;
                 return segment.removed;
             }
-            if (!(next instanceof Line line)
-                    || (!isSegmentPrefix(line.value) && !isTransparentStateTag(line.value))) {
+            if (!(next instanceof Line)) {
+                return false;
+            }
+            Line line = (Line) next;
+            String value = line.value.trim();
+            if (!isSegmentPrefix(value) && !isTransparentStateTag(value)) {
                 return false;
             }
         }
@@ -343,7 +354,7 @@ public final class HlsManifestCleaner {
 
         @Override
         public List<String> lines() {
-            return List.of(value);
+            return Arrays.asList(value);
         }
     }
 
@@ -364,7 +375,7 @@ public final class HlsManifestCleaner {
 
         @Override
         public List<String> lines() {
-            List<String> lines = new ArrayList<>(leadingLines);
+            List<String> lines = new ArrayList<String>(leadingLines);
             lines.add(uri);
             return lines;
         }
@@ -372,28 +383,62 @@ public final class HlsManifestCleaner {
 
     /* ---------------- 结果和规则 ---------------- */
 
-    public record RemovedSegment(String adDomain, String ruleId,
-                                 double startSeconds, double durationSec) {}
+    public static class RemovedSegment {
+        public final String adDomain;
+        public final String ruleId;
+        public final double startSeconds;
+        public final double durationSec;
 
-    public record Result(String manifest, boolean changed, boolean fallback,
-                         int removedSegments, double removedDurationSec,
-                         Map<String, Long> ruleCounts,
-                         List<RemovedSegment> removedSegmentDetails) {
-        private static Result unchanged(String manifest) {
-            return new Result(manifest, false, false, 0, 0, Map.of(), List.of());
-        }
-
-        private static Result fallback(String manifest) {
-            return new Result(manifest, false, true, 0, 0, Map.of(), List.of());
+        public RemovedSegment(String adDomain, String ruleId,
+                              double startSeconds, double durationSec) {
+            this.adDomain = adDomain;
+            this.ruleId = ruleId;
+            this.startSeconds = startSeconds;
+            this.durationSec = durationSec;
         }
     }
 
-    public static final class Rule {
+    public static class Result {
+        public final String manifest;
+        public final boolean changed;
+        public final boolean fallback;
+        public final int removedSegments;
+        public final double removedDurationSec;
+        public final Map<String, Long> ruleCounts;
+        public final List<RemovedSegment> removedSegmentDetails;
+
+        private Result(String manifest, boolean changed, boolean fallback,
+                       int removedSegments, double removedDurationSec,
+                       Map<String, Long> ruleCounts,
+                       List<RemovedSegment> removedSegmentDetails) {
+            this.manifest = manifest;
+            this.changed = changed;
+            this.fallback = fallback;
+            this.removedSegments = removedSegments;
+            this.removedDurationSec = removedDurationSec;
+            this.ruleCounts = ruleCounts;
+            this.removedSegmentDetails = removedSegmentDetails;
+        }
+
+        public static Result unchanged(String manifest) {
+            return new Result(manifest, false, false, 0, 0,
+                    Collections.<String, Long>emptyMap(),
+                    Collections.<RemovedSegment>emptyList());
+        }
+
+        public static Result fallback(String manifest) {
+            return new Result(manifest, false, true, 0, 0,
+                    Collections.<String, Long>emptyMap(),
+                    Collections.<RemovedSegment>emptyList());
+        }
+    }
+
+    public static class Rule {
         private final String id;
         private final List<String> hostSuffixes;
         private final List<String> playlistHostSuffixes;
-        private final List<Pattern> playlistHostPatterns;
-        private final List<Pattern> segmentUrlPatterns;
+        private final List<java.util.regex.Pattern> playlistHostPatterns;
+        private final List<java.util.regex.Pattern> segmentUrlPatterns;
         private final int minimumSignals;
         private final double minDuration;
         private final double maxDuration;
@@ -402,8 +447,10 @@ public final class HlsManifestCleaner {
 
         private Rule(Builder builder) {
             this.id = builder.id;
-            this.hostSuffixes = List.copyOf(builder.hostSuffixes);
-            this.playlistHostSuffixes = List.copyOf(builder.playlistHostSuffixes);
+            this.hostSuffixes = Collections.unmodifiableList(
+                    new ArrayList<String>(builder.hostSuffixes));
+            this.playlistHostSuffixes = Collections.unmodifiableList(
+                    new ArrayList<String>(builder.playlistHostSuffixes));
             this.playlistHostPatterns = compilePatterns(builder.playlistHostPatterns);
             this.segmentUrlPatterns = compilePatterns(builder.segmentUrlPatterns);
             this.minimumSignals = Math.max(1, builder.minimumSignals);
@@ -422,16 +469,16 @@ public final class HlsManifestCleaner {
                     || value.matches(".*\\([^)]*[+*][^)]*\\)[+*].*");
         }
 
-        private static List<Pattern> compilePatterns(List<String> values) {
+        private static List<java.util.regex.Pattern> compilePatterns(List<String> values) {
             if (values.size() > MAX_REGEX_COUNT) {
                 throw new IllegalArgumentException("Too many HLS regex patterns");
             }
-            List<Pattern> patterns = new ArrayList<>();
+            List<java.util.regex.Pattern> patterns = new ArrayList<java.util.regex.Pattern>();
             for (String value : values) {
                 if (value == null || value.length() > MAX_REGEX_LENGTH || looksDangerous(value)) {
                     throw new IllegalArgumentException("Unsafe HLS regex pattern");
                 }
-                patterns.add(Pattern.compile(value));
+                patterns.add(java.util.regex.Pattern.compile(value));
             }
             return Collections.unmodifiableList(patterns);
         }
@@ -440,12 +487,12 @@ public final class HlsManifestCleaner {
             return new Builder();
         }
 
-        public static final class Builder {
+        public static class Builder {
             private String id = "unnamed";
-            private List<String> hostSuffixes = List.of();
-            private List<String> playlistHostSuffixes = List.of();
-            private List<String> playlistHostPatterns = List.of();
-            private List<String> segmentUrlPatterns = List.of();
+            private List<String> hostSuffixes = Collections.emptyList();
+            private List<String> playlistHostSuffixes = Collections.emptyList();
+            private List<String> playlistHostPatterns = Collections.emptyList();
+            private List<String> segmentUrlPatterns = Collections.emptyList();
             private int minimumSignals = 1;
             private double minDuration = Double.NaN;
             private double maxDuration = Double.NaN;
@@ -458,22 +505,22 @@ public final class HlsManifestCleaner {
             }
 
             public Builder hostSuffixes(List<String> values) {
-                hostSuffixes = values == null ? List.of() : values;
+                hostSuffixes = values == null ? Collections.<String>emptyList() : values;
                 return this;
             }
 
             public Builder playlistHostSuffixes(List<String> values) {
-                playlistHostSuffixes = values == null ? List.of() : values;
+                playlistHostSuffixes = values == null ? Collections.<String>emptyList() : values;
                 return this;
             }
 
             public Builder playlistHostPatterns(List<String> values) {
-                playlistHostPatterns = values == null ? List.of() : values;
+                playlistHostPatterns = values == null ? Collections.<String>emptyList() : values;
                 return this;
             }
 
             public Builder segmentUrlPatterns(List<String> values) {
-                segmentUrlPatterns = values == null ? List.of() : values;
+                segmentUrlPatterns = values == null ? Collections.<String>emptyList() : values;
                 return this;
             }
 
