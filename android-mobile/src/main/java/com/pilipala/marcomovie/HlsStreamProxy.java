@@ -35,14 +35,6 @@ public final class HlsStreamProxy {
     private static final Pattern EXTINF_DURATION =
             Pattern.compile("^#EXTINF:([0-9]+(?:\\.[0-9]+)?)");
 
-    /** 与 MXboxS-Webhtv-Mobile 兼容的 HLS 去广告规则集（由调用方在有 Context 时初始化）。 */
-    private static HlsAdRuleSet hlsAdRuleSet;
-
-    /** 用给定 Context 的 assets/rules/hls_rules.json 初始化 HLS 去广告规则集。可重复调用。 */
-    static void initHlsAdRules(android.content.Context ctx) {
-        hlsAdRuleSet = HlsAdRuleSet.load(ctx);
-    }
-
     static final class Session {
         final String id;
         final Map<String, String> headers;
@@ -260,8 +252,21 @@ public final class HlsStreamProxy {
         if (stripAds) {
             lines = stripDiscontinuityAds(lines, baseUrl);
         }
-        if (stripAds && hlsAdRuleSet != null && hlsAdRuleSet.isLoaded()) {
-            lines = hlsAdRuleSet.cleanPlaylistLines(lines, baseUrl);
+        if (stripAds) {
+            List<HlsManifestCleaner.Rule> rules = HlsRuleConfig.getRules();
+            if (!rules.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < lines.size(); i++) {
+                    if (i > 0) sb.append('\n');
+                    sb.append(lines.get(i));
+                }
+                HlsManifestCleaner.Result result = HlsManifestCleaner.clean(baseUrl, sb.toString(), rules);
+                if (result.changed() && !result.fallback()) {
+                    String[] cleanedLines = result.manifest().split("\n", -1);
+                    lines = new ArrayList<>(cleanedLines.length);
+                    Collections.addAll(lines, cleanedLines);
+                }
+            }
         }
         StringBuilder out = new StringBuilder(content.length() + 512);
         boolean nextIsVariantPlaylist = false;

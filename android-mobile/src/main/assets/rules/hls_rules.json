@@ -20,7 +20,7 @@
       "maxDuration": 60.0,
       "requireDiscontinuity": false,
       "requireCrossDomain": false,
-      "minimumSignals": 1
+      "minimumSignals": 2
     },
     {
       "id": "hls-ad-short-discontinuity",
@@ -87,7 +87,7 @@
       "maxDuration": 60.0,
       "requireDiscontinuity": false,
       "requireCrossDomain": true,
-      "minimumSignals": 1
+      "minimumSignals": 2
     }
   ]
 }
