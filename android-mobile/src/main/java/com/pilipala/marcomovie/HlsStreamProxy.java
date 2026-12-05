@@ -261,8 +261,8 @@ public final class HlsStreamProxy {
                     sb.append(lines.get(i));
                 }
                 HlsManifestCleaner.Result result = HlsManifestCleaner.clean(baseUrl, sb.toString(), rules);
-                if (result.changed() && !result.fallback()) {
-                    String[] cleanedLines = result.manifest().split("\n", -1);
+                if (result.changed && !result.fallback) {
+                    String[] cleanedLines = result.manifest.split("\n", -1);
                     lines = new ArrayList<>(cleanedLines.length);
                     Collections.addAll(lines, cleanedLines);
                 }
