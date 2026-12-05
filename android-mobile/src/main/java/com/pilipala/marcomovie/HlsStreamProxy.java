@@ -35,6 +35,14 @@ public final class HlsStreamProxy {
     private static final Pattern EXTINF_DURATION =
             Pattern.compile("^#EXTINF:([0-9]+(?:\\.[0-9]+)?)");
 
+    /** 与 MXboxS-Webhtv-Mobile 兼容的 HLS 去广告规则集（由调用方在有 Context 时初始化）。 */
+    private static HlsAdRuleSet hlsAdRuleSet;
+
+    /** 用给定 Context 的 assets/rules/hls_rules.json 初始化 HLS 去广告规则集。可重复调用。 */
+    static void initHlsAdRules(android.content.Context ctx) {
+        hlsAdRuleSet = HlsAdRuleSet.load(ctx);
+    }
+
     static final class Session {
         final String id;
         final Map<String, String> headers;
@@ -251,6 +259,9 @@ public final class HlsStreamProxy {
         Collections.addAll(lines, rawLines);
         if (stripAds) {
             lines = stripDiscontinuityAds(lines, baseUrl);
+        }
+        if (stripAds && hlsAdRuleSet != null && hlsAdRuleSet.isLoaded()) {
+            lines = hlsAdRuleSet.cleanPlaylistLines(lines, baseUrl);
         }
         StringBuilder out = new StringBuilder(content.length() + 512);
         boolean nextIsVariantPlaylist = false;

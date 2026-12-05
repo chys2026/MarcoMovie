@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 2,
+  "packageId": "marcomovie-builtin-hls",
+  "version": 1,
+  "rules": [
+    {
+      "id": "hls-ad-url-keywords",
+      "name": "广告 URL 关键字自动识别",
+      "version": 1,
+      "enabledByDefault": true,
+      "enabled": true,
+      "playlistHostSuffixes": [],
+      "playlistHostRegex": [],
+      "hostSuffixes": [],
+      "segmentUrlRegex": [
+        "(?i)(^|[?&_\\-])(ad|ads|advert|advertisement|commercial|spot|promo|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|bumper|trailer|break)[\\?&_\\-]",
+        "(?i)\\b(ad|ads|adspot|advert|commercial|spot|promo|preroll|midroll|postroll)\\b"
+      ],
+      "minDuration": 1.0,
+      "maxDuration": 60.0,
+      "requireDiscontinuity": false,
+      "requireCrossDomain": false,
+      "minimumSignals": 1
+    },
+    {
+      "id": "hls-ad-short-discontinuity",
+      "name": "短时长 + 不连续标记广告",
+      "version": 1,
+      "enabledByDefault": true,
+      "enabled": true,
+      "playlistHostSuffixes": [],
+      "playlistHostRegex": [],
+      "hostSuffixes": [],
+      "segmentUrlRegex": [],
+      "minDuration": 1.0,
+      "maxDuration": 15.0,
+      "requireDiscontinuity": true,
+      "requireCrossDomain": false,
+      "minimumSignals": 2
+    },
+    {
+      "id": "hls-ad-cross-domain-short",
+      "name": "跨域短时长广告分段",
+      "version": 1,
+      "enabledByDefault": true,
+      "enabled": true,
+      "playlistHostSuffixes": [],
+      "playlistHostRegex": [],
+      "hostSuffixes": [],
+      "segmentUrlRegex": [],
+      "minDuration": 1.0,
+      "maxDuration": 30.0,
+      "requireDiscontinuity": false,
+      "requireCrossDomain": true,
+      "minimumSignals": 2
+    },
+    {
+      "id": "hls-ad-known-domains",
+      "name": "已知广告服务器域名",
+      "version": 1,
+      "enabledByDefault": true,
+      "enabled": true,
+      "playlistHostSuffixes": [],
+      "playlistHostRegex": [],
+      "hostSuffixes": [
+        "googlevideo.com",
+        "googlesyndication.com",
+        "doubleclick.net",
+        "adnxs.com",
+        "rubiconproject.com",
+        "openx.net",
+        "pubmatic.com",
+        "indexww.com",
+        "spotx.tv",
+        "tremorhub.com",
+        "brightcove.com",
+        "jwplatform.com",
+        "flowplayer.org",
+        "kaltura.com",
+        "akamaized.net",
+        "cloudfront.net"
+      ],
+      "segmentUrlRegex": [
+        "(?i)\\b(ad|ads|advert|commercial|spot|promo|preroll|midroll|postroll)\\b"
+      ],
+      "minDuration": 1.0,
+      "maxDuration": 60.0,
+      "requireDiscontinuity": false,
+      "requireCrossDomain": true,
+      "minimumSignals": 1
+    }
+  ]
+}
