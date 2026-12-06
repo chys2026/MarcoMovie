@@ -2,6 +2,7 @@ package com.pilipala.marcomovie;
 
 import android.animation.ValueAnimator;
 import android.app.Dialog;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -206,7 +207,7 @@ final class MobileSettingsScreen {
 
         // Sub-page top bar with vector back button & spring press feedback
         String[] subTitles = {
-            "", "片源与直播", "外观与导航", "播放与触控手势", "字幕与弹幕", "网盘、追剧与 AI 助手", "云同步与隐私互联", "存储、备份与关于"
+            "", "片源与直播", "外观与导航", "播放与触控手势", "字幕与弹幕", "网盘、追剧与 AI 助手", "云同步与隐私互联", "存储、备份与关于", "广告引擎"
         };
         LinearLayout navRow = a.row();
         navRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -255,6 +256,11 @@ final class MobileSettingsScreen {
                 renderSubSyncAndTvConnect(shell, body, sv, activeHighlightKey);
                 break;
             case MobileSettingsIndex.SUB_STORAGE:
+                renderSubStorageUpdateAndAbout(shell, body, sv);
+                break;
+            case MobileSettingsIndex.SUB_ADENGINE:
+                renderSubAdEngine(shell, body, sv, activeHighlightKey);
+                break;
             default:
                 renderSubStorageUpdateAndAbout(shell, body, sv);
                 break;
@@ -4727,5 +4733,189 @@ final class MobileSettingsScreen {
         if ("external-player".equals(token)) return "外部播放器打开";
         if ("more".equals(token)) return "更多工具";
         return token;
+    }
+
+    /* =========================================================================
+     * SUB 9: 广告引擎 (AdEngine)
+     * ========================================================================= */
+    private static void renderSubAdEngine(
+            MobileRootShell shell,
+            LinearLayout body,
+            ScrollView sv,
+            String activeHighlightKey) {
+        MainActivity a = shell.a;
+        MobileTheme.Palette p = MobileTheme.of(a);
+
+        // 返回导航栏
+        LinearLayout navRow = a.row();
+        navRow.setGravity(Gravity.CENTER_VERTICAL);
+        navRow.setPadding(0, 0, 0, a.dp(16));
+
+        FrameLayout backBtn = new FrameLayout(a);
+        backBtn.setBackground(MobileTheme.subtleBg(a, 999));
+        MobileIcons.IconView backIcon =
+                MobileIcons.create(a, MobileIcons.IC_BACK, 18f, p.textPrimary);
+        backIcon.setStrokeWidthUnits(2.2f);
+        backBtn.addView(backIcon, new FrameLayout.LayoutParams(a.dp(18), a.dp(18), Gravity.CENTER));
+        MobileMotion.bindPress(backBtn, 0.90f);
+        backBtn.setOnClickListener(v -> openSubPage(shell, 0, ""));
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(a.dp(36), a.dp(36));
+        bLp.rightMargin = a.dp(12);
+        navRow.addView(backBtn, bLp);
+
+        TextView title = a.text("广告引擎", 22f, p.textPrimary);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        navRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        body.addView(navRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // 总开关
+        LinearLayout switchRow = MobileSectionGroup.toggleRow(
+                a,
+                MobileIcons.IC_FILTER,
+                TINT_CORAL,
+                "启用 HLS 广告引擎",
+                a.mobilePrefs().getBoolean(Prefs.HLS_AD_STRIP, false),
+                checked -> {
+                    a.mobilePrefs().edit().putBoolean(Prefs.HLS_AD_STRIP, checked).apply();
+                });
+        body.addView(switchRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // 拦截统计卡片
+        String statsText = AdEngineStats.getSummary(a);
+        TextView statsLabel = a.text("拦截统计", 16f, p.textPrimary);
+        statsLabel.setTypeface(null, Typeface.BOLD);
+        statsLabel.setSingleLine(true);
+        statsLabel.setPadding(0, a.dp(16), 0, a.dp(8));
+        body.addView(statsLabel, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView statsTextView = a.text(statsText, 13f, p.textSecondary);
+        statsTextView.setSingleLine(false);
+        statsTextView.setMaxLines(10);
+        statsTextView.setPadding(0, 0, 0, a.dp(16));
+        body.addView(statsTextView, new LinearLayout.LayoutParams(-1, -2));
+
+        // 规则列表标题
+        TextView rulesLabel = a.text("规则列表", 16f, p.textPrimary);
+        rulesLabel.setTypeface(null, Typeface.BOLD);
+        rulesLabel.setSingleLine(true);
+        rulesLabel.setPadding(0, a.dp(16), 0, a.dp(8));
+        body.addView(rulesLabel, new LinearLayout.LayoutParams(-1, -2));
+
+        // 规则列表
+        List<AdEngineConfig.RuleStatus> statuses = AdEngineConfig.getAllRuleStatuses(a);
+        if (statuses.isEmpty()) {
+            TextView empty = a.text("暂无规则", 13f, p.textTertiary);
+            empty.setPadding(0, 0, 0, a.dp(16));
+            body.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            for (AdEngineConfig.RuleStatus rs : statuses) {
+                final AdEngineRule rule = rs.rule;
+                final boolean[] checked = {rs.enabled};
+                LinearLayout ruleRow = MobileSectionGroup.toggleRow(
+                        a,
+                        rs.userDefined ? MobileIcons.IC_PLUS : MobileIcons.IC_FILTER,
+                        rs.userDefined ? TINT_TEAL : TINT_CORAL,
+                        rule.getName(),
+                        checked[0],
+                        newChecked -> {
+                            checked[0] = newChecked;
+                            AdEngineConfig.setRuleEnabled(a, rule, newChecked);
+                        });
+                ruleRow.setTag("rule-" + rule.getId());
+                if (rs.userDefined) {
+                    TextView tag = a.text("用户自定义", 11f, p.textTertiary);
+                    tag.setSingleLine(true);
+                    tag.setPadding(a.dp(6), a.dp(2), a.dp(6), a.dp(2));
+                    tag.setBackground(MobileTheme.subtleBg(a, 999));
+                    LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
+                    tagLp.leftMargin = a.dp(8);
+                    tagLp.topMargin = a.dp(2);
+                    ruleRow.addView(tag, tagLp);
+                }
+                body.addView(ruleRow, new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+
+        // 分割线
+        View divider = new View(a);
+        divider.setBackgroundColor(p.hairline);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, 1);
+        dlp.topMargin = a.dp(16);
+        dlp.bottomMargin = a.dp(16);
+        body.addView(divider, dlp);
+
+        // 导入/导出规则
+        LinearLayout importExportRow = MobileSectionGroup.navRow(
+                a,
+                MobileIcons.IC_EDIT,
+                TINT_TEAL,
+                "导入/导出规则",
+                null,
+                () -> showAdEngineImportExportDialog(shell));
+        body.addView(importExportRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // 重置统计
+        LinearLayout resetRow = MobileSectionGroup.navRow(
+                a,
+                MobileIcons.IC_TRASH,
+                TINT_CORAL,
+                "重置拦截统计",
+                null,
+                () -> {
+                    AdEngineStats.reset(a);
+                    renderSubAdEngine(shell, body, sv, activeHighlightKey);
+                });
+        body.addView(resetRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // 底部间距
+        View spacer = new View(a);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(-1, a.dp(24));
+        body.addView(spacer, spLp);
+    }
+
+    private static void showAdEngineImportExportDialog(MobileRootShell shell) {
+        MainActivity a = shell.a;
+        AlertDialog.Builder builder = new AlertDialog.Builder(a);
+        builder.setTitle("导入/导出广告引擎规则");
+
+        String[] items = {
+                "导出当前规则到剪贴板",
+                "从剪贴板导入规则",
+                "取消"
+        };
+        builder.setItems(items, (dialog, which) -> {
+            if (which == 0) {
+                String json = AdEngineRuleStore.exportAllRules(a);
+                if (json == null || json.isEmpty()) {
+                    json = "{}";
+                }
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) a.getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("adengine-rules", json));
+                android.widget.Toast.makeText(a, "规则已导出到剪贴板", android.widget.Toast.LENGTH_SHORT).show();
+            } else if (which == 1) {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) a.getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE);
+                android.content.ClipData clip = cm.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    String text = clip.getItemAt(0).getText().toString();
+                    try {
+                        AdEngineRuleStore.importUserRules(a, text);
+                        AdEngineConfig.clearCache();
+                        AdEngineConfig.init(a);
+                        android.widget.Toast.makeText(a, "规则导入成功", android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(a, "导入失败: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    android.widget.Toast.makeText(a, "剪贴板为空", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        builder.show();
     }
 }

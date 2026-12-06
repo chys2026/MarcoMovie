@@ -18,6 +18,7 @@ final class MobileSettingsIndex {
     static final int SUB_SERVICES = 5;
     static final int SUB_SYNC = 6;
     static final int SUB_STORAGE = 7;
+    static final int SUB_ADENGINE = 8;
 
     static final class Entry {
         final int subPage;
