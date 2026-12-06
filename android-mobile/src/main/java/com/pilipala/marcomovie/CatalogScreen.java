@@ -9,9 +9,7 @@ import android.util.SparseBooleanArray;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.Button;
@@ -47,10 +45,6 @@ final class CatalogScreen {
         private final LinearLayout container;
         private int pageWidth = 0;
         private int currentPage = 0;
-        private float lastX = 0;
-        private boolean isDragging = false;
-        private final int touchSlop;
-        private final VelocityTracker velocityTracker = VelocityTracker.obtain();
         private final SparseBooleanArray loaded = new SparseBooleanArray();
 
         public HorizontalPager(MainActivity a, List<Cms.Category> cats, Cms.Site site) {
@@ -67,8 +61,6 @@ final class CatalogScreen {
             container.setOrientation(LinearLayout.HORIZONTAL);
             container.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
             addView(container);
-
-            touchSlop = ViewConfiguration.get(a).getScaledTouchSlop();
 
             for (int i = 0; i < cats.size(); i++) {
                 container.addView(newPage(a));
@@ -90,6 +82,17 @@ final class CatalogScreen {
                     }
                 }
             });
+
+            // 触摸结束后吸附到最近一页，并按需加载
+            setOnTouchListener(new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, MotionEvent event) {
+                    if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                        postDelayed(HorizontalPager.this::snapToNearestPage, 80);
+                    }
+                    return false; // 不拦截，让 HorizontalScrollView 原生处理滚动
+                }
+            });
         }
 
         private View newPage(MainActivity a) {
@@ -102,50 +105,11 @@ final class CatalogScreen {
             return page;
         }
 
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent ev) {
-            return true;
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent ev) {
-            velocityTracker.addMovement(ev);
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    isDragging = true;
-                    lastX = ev.getX();
-                    velocityTracker.clear();
-                    velocityTracker.addMovement(ev);
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    if (isDragging) {
-                        float deltaX = ev.getX() - lastX;
-                        scrollBy((int) -deltaX, 0);
-                        lastX = ev.getX();
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    isDragging = false;
-                    velocityTracker.computeCurrentVelocity(1000);
-                    float vx = velocityTracker.getXVelocity();
-                    snapToPage(vx);
-                    velocityTracker.clear();
-                    return true;
-            }
-            return super.onTouchEvent(ev);
-        }
-
-        private void snapToPage(float vx) {
+        private void snapToNearestPage() {
             if (pageWidth == 0) pageWidth = getWidth();
             if (pageWidth == 0) return;
             int scrollX = getScrollX();
-            int target = currentPage;
-            if (Math.abs(vx) > 500) {
-                target = vx < 0 ? currentPage + 1 : currentPage - 1;
-            } else {
-                target = Math.round((float) scrollX / pageWidth);
-            }
+            int target = Math.round((float) scrollX / pageWidth);
             target = Math.max(0, Math.min(target, categories.size() - 1));
             if (target != currentPage) {
                 currentPage = target;
