@@ -3602,7 +3602,7 @@ final class PlaybackController {
                         HlsStreamProxy.register(
                                 rawPlayUrl,
                                 mediaHeaders,
-                                a.prefs.getBoolean(Prefs.HLS_AD_STRIP, false));
+                                a.mobilePrefs().getBoolean(Prefs.HLS_AD_STRIP, false));
             } catch (Exception proxyErr) {
                 AppLog.w("PlaybackController", "HLS proxy fallback to direct URL", proxyErr);
             }
