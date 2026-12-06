@@ -4960,4 +4960,94 @@ final class MobileSettingsScreen {
         });
         builder.show();
     }
+
+    /** AI 分析去广告规则：输入视频/m3u8 链接，后台调 LLM，回主线程预览确认。 */
+    private static void showAdEngineAiDialog(MobileRootShell shell) {
+        MainActivity a = shell.a;
+        if (!AdEngineAIService.isEnabled(a)) {
+            a.toast("请先开启 AI 智能去广，并配置 AI 端点与 API key");
+            return;
+        }
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(a.dp(8), a.dp(4), a.dp(8), 0);
+        EditText input = new EditText(a);
+        input.setHint("粘贴视频或 m3u8 链接");
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setPadding(a.dp(16), a.dp(12), a.dp(16), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(a)
+                .setTitle("AI 分析去广告规则")
+                .setView(box)
+                .setPositiveButton(
+                        "分析",
+                        (dlg, w) -> {
+                            String url = input.getText().toString().trim();
+                            if (url.isEmpty()) {
+                                a.toast("请输入视频或 m3u8 链接");
+                                return;
+                            }
+                            String host = "";
+                            String path = "";
+                            try {
+                                java.net.URI u = java.net.URI.create(url);
+                                host = u.getHost() == null ? "" : u.getHost();
+                                path = u.getPath() == null ? "" : u.getPath();
+                            } catch (Exception ignored) {
+                            }
+                            a.toast("AI 分析中…");
+                            a.worker.execute(
+                                    () -> {
+                                        AdDetectionResult r =
+                                                AdEngineAIService.analyze(
+                                                        a, host, host, "", "", host, path, "");
+                                        a.ui.post(() -> showAdEngineAiPreview(a, r, host));
+                                    });
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** AI 结果预览：展示置信度/域名/正则/理由，确认后入库为 HLS 去广告规则。 */
+    private static void showAdEngineAiPreview(MainActivity a, AdDetectionResult result, String siteKey) {
+        if (result.isError()) {
+            a.toast(result.getErrorMessage());
+            return;
+        }
+        if (result.isEmpty()) {
+            a.toast("AI 未识别到可用广告特征");
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("置信度：").append(String.format(java.util.Locale.US, "%.2f", result.getConfidence())).append('\n');
+        if (!result.getHostsBlacklist().isEmpty()) {
+            msg.append("\n广告域名黑名单：\n");
+            for (String h : result.getHostsBlacklist()) msg.append("  • ").append(h).append('\n');
+        }
+        if (!result.getRegexPatterns().isEmpty()) {
+            msg.append("\n广告 URL 正则：\n");
+            for (String h : result.getRegexPatterns()) msg.append("  • ").append(h).append('\n');
+        }
+        if (!result.getExcludePatterns().isEmpty()) {
+            msg.append("\n正片保护正则：\n");
+            for (String h : result.getExcludePatterns()) msg.append("  • ").append(h).append('\n');
+        }
+        if (!result.getReasoning().isEmpty()) msg.append("\n理由：").append(result.getReasoning());
+        new AlertDialog.Builder(a)
+                .setTitle("AI 去广规则建议")
+                .setMessage(msg.toString())
+                .setPositiveButton(
+                        "确认入库",
+                        (dlg, w) -> {
+                            String ruleJson = result.toHlsRuleJson(siteKey);
+                            String id = AdEngineRuleStore.addUserRuleFromJson(a, ruleJson);
+                            if (id == null || id.isEmpty()) {
+                                a.toast("入库失败（规则为空或超出上限）");
+                            } else {
+                                a.toast("AI 规则已入库，HLS 切片过滤即时生效");
+                            }
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
 }
