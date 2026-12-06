@@ -4986,13 +4986,15 @@ final class MobileSettingsScreen {
                                 a.toast("请输入视频或 m3u8 链接");
                                 return;
                             }
-                            String host = "";
-                            String path = "";
+                            final String host;
+                            final String path;
                             try {
                                 java.net.URI u = java.net.URI.create(url);
                                 host = u.getHost() == null ? "" : u.getHost();
                                 path = u.getPath() == null ? "" : u.getPath();
                             } catch (Exception ignored) {
+                                host = "";
+                                path = "";
                             }
                             a.toast("AI 分析中…");
                             a.worker.execute(
