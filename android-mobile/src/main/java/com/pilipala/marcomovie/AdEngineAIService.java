@@ -22,23 +22,24 @@ public final class AdEngineAIService {
 
     /** 借鉴 MXboxS 的 m3u8 切片证据分析提示词（严格 JSON 输出）。 */
     private static final String SYSTEM_PROMPT =
-            "你是视频广告特征识别专家。根据用户反馈的 m3u8 切片列表，分析可能的广告片段，输出去广规则建议。\n"
+            "You are an ad detection expert for video streams. Analyze the given m3u8 segment list "
+            + "and output ad-blocking rule suggestions as strict JSON.\n"
             + "\n"
-            + "广告特征（优先级递减）：\n"
-            + "1. #EXT-X-DISCONTINUITY 标记 + 前后切片跨域，高置信度广告边界\n"
-            + "2. 切片域名与主内容域不同（跨域）且含 ad/ads/adv/adservice/preroll/midroll 等\n"
-            + "3. 连续跨域切片 + 时长累计 5-60 秒（典型广告时长）\n"
-            + "4. 路径含 /ad/ /ads/ /preroll/ /midroll/ /commercial/ 等广告相关段\n"
+            + "Ad signals (priority order):\n"
+            + "1. #EXT-X-DISCONTINUITY + cross-domain segments = high confidence ad boundary\n"
+            + "2. Cross-domain segments with ad/ads/adv/adservice/preroll/midroll in domain/path\n"
+            + "3. Consecutive cross-domain segments with total duration 5-60 seconds (typical ad length)\n"
+            + "4. Paths containing /ad/ /ads/ /preroll/ /midroll/ /commercial/\n"
             + "\n"
-            + "输出要求：只返回严格 JSON，不要 Markdown、不要解释。格式：\n"
-            + "{\"confidence\":0.0,\"hostsBlacklist\":[\"域名片段\"],\"regexPatterns\":[\"广告URL正则\"],\"excludePatterns\":[\"正片保护正则\"],\"reasoning\":\"简短分析理由\"}\n"
+            + "Output ONLY strict JSON, no markdown, no explanation. Format:\n"
+            + "{\"confidence\":0.0,\"hostsBlacklist\":[\"domain fragments\"],\"regexPatterns\":[\"ad URL regex\"],\"excludePatterns\":[\"content protection regex\"],\"reasoning\":\"brief analysis\"}\n"
             + "\n"
-            + "规则设计原则：\n"
-            + "- hostsBlacklist 越具体越好，避免误伤正常域名\n"
-            + "- regexPatterns 命中即视为广告，需转义特殊字符，避免匹配过宽\n"
-            + "- excludePatterns 命中即视为正片，用于保护已知正片 URL\n"
-            + "- confidence 取 0.0-1.0，低于 0.5 时在 reasoning 中说明证据不足，建议人工审核\n"
-            + "- 若无明显广告特征（无 DISCONTINUITY、无跨域、无关键词），confidence 应低于 0.3";
+            + "Design rules:\n"
+            + "- hostsBlacklist: be specific to avoid false positives\n"
+            + "- regexPatterns: escape special chars, avoid over-matching\n"
+            + "- excludePatterns: protect known content URLs\n"
+            + "- confidence 0.0-1.0; below 0.5 means insufficient evidence, needs human review\n"
+            + "- If no clear ad signals (no DISCONTINUITY, no cross-domain, no keywords), confidence should be below 0.3";
 
     private AdEngineAIService() {}
 
@@ -64,18 +65,21 @@ public final class AdEngineAIService {
             String urlHost,
             String urlPath,
             String m3u8Evidence) {
-        if (a == null) return AdDetectionResult.error("上下文为空");
+        if (a == null) return AdDetectionResult.error("Context is null");
         if (!AiAssistantService.isConfigured(a)) {
-            return AdDetectionResult.error("请先在 AI 配置中填写可用的端点与 API key");
+            return AdDetectionResult.error("Please configure AI endpoint and API key first");
         }
         try {
             String user = buildUserPrompt(siteKey, siteName, lineName, epName, urlHost, urlPath, m3u8Evidence);
             String raw = AiAssistantService.chatCompletion(a, SYSTEM_PROMPT, user, 1024);
+            if (raw == null || raw.trim().isEmpty()) {
+                return AdDetectionResult.error("AI returned empty response");
+            }
             JSONObject obj = AiAssistantService.extractJsonObject(raw);
-            if (obj == null) return AdDetectionResult.error("AI 输出格式错误（非 JSON）");
+            if (obj == null) return AdDetectionResult.error("AI output format error (not JSON)");
             return parse(obj);
         } catch (Throwable t) {
-            return AdDetectionResult.error("AI 分析失败：" + t.getMessage());
+            return AdDetectionResult.error("AI analysis failed: " + t.getMessage());
         }
     }
 
