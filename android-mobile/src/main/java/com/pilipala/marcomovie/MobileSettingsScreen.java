@@ -490,7 +490,22 @@ final class MobileSettingsScreen {
                                                         shell,
                                                         MobileSettingsIndex.SUB_SERVICES,
                                                         "")),
-                                "ms-grp-5")));
+                                "ms-grp-5"),
+                        tagged(
+                                MobileSectionGroup.navRow(
+                                        a,
+                                        MobileIcons.IC_FILTER,
+                                        TINT_CORAL,
+                                        "广告引擎",
+                                        a.mobilePrefs().getBoolean(Prefs.HLS_AD_STRIP, false)
+                                                ? "已开启"
+                                                : "已关闭",
+                                        () ->
+                                                openSubPage(
+                                                        shell,
+                                                        MobileSettingsIndex.SUB_ADENGINE,
+                                                        "")),
+                                "ms-grp-adengine")));
 
         // Cluster 3 — 互联与系统
         String syncVal = a.privateMode ? "隐私空间" : "WebDAV / 局域网";
@@ -4583,6 +4598,8 @@ final class MobileSettingsScreen {
                 return MobileIcons.IC_SUBTITLE;
             case MobileSettingsIndex.SUB_SERVICES:
                 return MobileIcons.IC_SPARKLE;
+            case MobileSettingsIndex.SUB_ADENGINE:
+                return MobileIcons.IC_FILTER;
             case MobileSettingsIndex.SUB_SYNC:
                 return MobileIcons.IC_CLOUD_SYNC;
             case MobileSettingsIndex.SUB_STORAGE:
@@ -4603,6 +4620,8 @@ final class MobileSettingsScreen {
                 return TINT_VIOLET;
             case MobileSettingsIndex.SUB_SERVICES:
                 return TINT_AMBER;
+            case MobileSettingsIndex.SUB_ADENGINE:
+                return TINT_CORAL;
             case MobileSettingsIndex.SUB_SYNC:
                 return TINT_TEAL;
             case MobileSettingsIndex.SUB_STORAGE:

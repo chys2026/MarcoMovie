@@ -302,6 +302,13 @@ final class MobileSettingsIndex {
         add(SUB_STORAGE, "ms-logs", "存储、备份与关于", "运行诊断日志", "日志 报错 调试 诊断");
         add(SUB_STORAGE, "ms-replay-onboarding", "存储、备份与关于", "重新查看新手引导", "新手引导 引导 导览 极光");
         add(SUB_STORAGE, "ms-licenses", "存储、备份与关于", "开源许可与版本", "开源 gpl 许可 关于 版本");
+        // Cluster 4 — 广告引擎 (top-level entry)
+        add(
+                SUB_ADENGINE,
+                "ms-adengine",
+                "广告引擎",
+                "启用 HLS 广告引擎",
+                "广告 去广告 HLS 清单 拦截 规则 ad");
     }
 
     private MobileSettingsIndex() {}
