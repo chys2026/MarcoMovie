@@ -137,6 +137,7 @@ final class Prefs {
     static final String HLS_AD_STRIP = "hls_ad_strip";
     static final String AD_BLOCK_ENABLED = "ad_block_enabled";
     static final String AD_BLOCK_HOSTS = "ad_block_hosts";
+    static final String AD_AI_DETECTION = "ad_ai_detection";
     static final String MEDIA_CACHE_MB = "media_cache_mb";
     static final String LOUDNESS_BOOST = "loudness_boost";
     static final String WEBVIEW_JS_FALLBACK = "webview_js_fallback";
@@ -324,6 +325,7 @@ final class Prefs {
         DANMAKU_SOURCES_JSON,
         AD_BLOCK_ENABLED,
         AD_BLOCK_HOSTS,
+        AD_AI_DETECTION,
         MOBILE_HOME_SECTION_HIDDEN,
         MOBILE_HOME_SECTION_ORDER,
         MOBILE_SEARCH_EXACT_MODE,

@@ -113,4 +113,41 @@ public final class AdEngineRuleStore {
     public static void importUserRules(Context ctx, String json) {
         setUserRulesJson(ctx, json);
     }
+
+    /**
+     * 追加/替换单条用户规则（用于 AI 去广结果入库）。
+     *
+     * @param ruleJson 一条 AdEngineRule 的 JSON（{@code AdDetectionResult.toHlsRuleJson} 产物）
+     * @return 入库后的规则 id；规则为空或超上限时返回空串
+     */
+    public static String addUserRuleFromJson(Context ctx, String ruleJson) {
+        if (TextUtils.isEmpty(ruleJson)) return "";
+        AdEngineRule rule;
+        try {
+            rule = GSON.fromJson(ruleJson, AdEngineRule.class);
+        } catch (Exception e) {
+            return "";
+        }
+        if (rule == null || TextUtils.isEmpty(rule.getId())) return "";
+
+        List<AdEngineRule> rules = new ArrayList<>(getUserRules(ctx));
+        int replacedIndex = -1;
+        for (int i = 0; i < rules.size(); i++) {
+            if (rule.getId().equals(rules.get(i).getId())) {
+                replacedIndex = i;
+                break;
+            }
+        }
+        if (replacedIndex >= 0) {
+            rules.set(replacedIndex, rule);
+        } else {
+            if (rules.size() >= MAX_RULES) return "";
+            rules.add(rule);
+        }
+        setUserRulesJson(ctx, GSON.toJson(rules));
+        // 让 AdEngineConfig 重新编译，HLS 切片清洗立即生效
+        AdEngineConfig.clearCache();
+        AdEngineConfig.init(ctx);
+        return rule.getId();
+    }
 }

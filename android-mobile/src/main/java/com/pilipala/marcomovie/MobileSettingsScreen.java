@@ -4801,6 +4801,29 @@ final class MobileSettingsScreen {
                 });
         body.addView(switchRow, new LinearLayout.LayoutParams(-1, -2));
 
+        // AI 智能去广：开关 + 分析入口（借鉴 MXboxS AiAdDetectionService）
+        LinearLayout aiRow =
+                MobileSectionGroup.toggleRow(
+                        a,
+                        MobileIcons.IC_SPARKLE,
+                        TINT_TEAL,
+                        "AI 智能去广（需配置 AI）",
+                        a.mobilePrefs().getBoolean(Prefs.AD_AI_DETECTION, false),
+                        checked -> {
+                            a.mobilePrefs().edit().putBoolean(Prefs.AD_AI_DETECTION, checked).apply();
+                        });
+        body.addView(aiRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout aiEntryRow =
+                MobileSectionGroup.navRow(
+                        a,
+                        MobileIcons.IC_SPARKLE,
+                        TINT_TEAL,
+                        "AI 分析并生成去广告规则",
+                        null,
+                        () -> showAdEngineAiDialog(shell));
+        body.addView(aiEntryRow, new LinearLayout.LayoutParams(-1, -2));
+
         // 拦截统计卡片
         String statsText = AdEngineStats.getSummary(a);
         TextView statsLabel = a.text("拦截统计", 16f, p.textPrimary);
