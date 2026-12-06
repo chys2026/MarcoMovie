@@ -54,7 +54,16 @@ jobs:
         run: |
           export MARCOMOVIE_BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          python -X utf8 scripts/build_android_mobile.py
+          python -X utf8 scripts/build_android_mobile.py 2>&1 | tee build.log
+
+      - name: Upload build log (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          if-no-files-found: ignore
+          retention-days: 7
+          path: build.log
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
