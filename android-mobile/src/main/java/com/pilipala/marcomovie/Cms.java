@@ -7,6 +7,7 @@ import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.regex.*;
 import javax.net.ssl.*;
 
 /** A bounded, non-executing adapter for standard TVBox type-1 JSON CMS sites. */
@@ -1029,6 +1030,217 @@ public final class Cms {
         return bytes;
     }
 
+    /**
+     * 解析 M3U8 播放列表为合成的 CMS 配置，支持分类（#EXTGRP 或 group-title）。
+     * 兼容标准 M3U8 格式和常见的分组扩展标签。
+     */
+    private static JSONObject parseM3u8Playlist(String m3u8Content, String origin) throws JSONException {
+        JSONObject synthetic = new JSONObject();
+        JSONArray lives = new JSONArray();
+        JSONArray sites = new JSONArray();
+        JSONArray categories = new JSONArray();
+
+        String[] lines = m3u8Content.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        Map<String, JSONObject> categoryMap = new LinkedHashMap<>();
+        String currentCategory = "默认分类";
+        String currentName = null;
+        String currentLogo = null;
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty() || line.startsWith("#EXTM3U")) continue;
+
+            if (line.startsWith("#EXTGRP:") || line.startsWith("#EXT-X-STREAM-INF")) {
+                // Handle category/group info
+                String grp = extractGroupTitle(line);
+                if (grp != null && !grp.isEmpty()) {
+                    currentCategory = grp;
+                }
+            } else if (line.startsWith("#EXTINF:")) {
+                // Parse channel info
+                currentName = extractNameFromExtinf(line);
+                currentLogo = extractLogoFromExtinf(line);
+            } else if (isHttp(line) || (line.startsWith("/") && !line.startsWith("//"))) {
+                    // This is a URL (media segment or playlist)
+                    String url = resolve(origin, line);
+                    if (isHttp(url)) {
+                    // Ensure category exists
+                    if (!categoryMap.containsKey(currentCategory)) {
+                        JSONObject cat = new JSONObject();
+                        cat.put("type_name", currentCategory);
+                        cat.put("type_id", "cat_" + Math.abs(currentCategory.hashCode()));
+                        categoryMap.put(currentCategory, cat);
+                    }
+                    // Create live channel entry
+                    JSONObject live = new JSONObject();
+                    live.put("name", currentName != null ? currentName : "频道 " + (lives.length() + 1));
+                    live.put("url", url);
+                    if (currentLogo != null) live.put("logo", currentLogo);
+                    live.put("category", currentCategory);
+                    lives.put(live);
+                    currentName = null;
+                    currentLogo = null;
+                }
+            }
+        }
+
+        // If no channels found, fallback to simple live entry
+        if (lives.length() == 0) {
+            lives.put(new JSONObject().put("name", "电视直播").put("url", origin));
+            JSONObject site = new JSONObject();
+            site.put("key", "live-only-placeholder");
+            site.put("name", "仅直播源 (请在直播页观看)");
+            site.put("type", 3);
+            site.put("api", "csp_LivePlaceholder");
+            sites.put(site);
+        } else {
+            // Create sites from categories
+            for (Map.Entry<String, JSONObject> entry : categoryMap.entrySet()) {
+                JSONObject cat = entry.getValue();
+                String catId = cat.optString("type_id");
+                String catName = cat.optString("type_name");
+
+                JSONObject site = new JSONObject();
+                site.put("key", "m3u8_" + catId);
+                site.put("name", catName + " (M3U8)");
+                site.put("type", 3);
+                site.put("api", "csp_M3U8Playlist");
+                site.put("ext", new JSONObject()
+                        .put("m3u8Url", origin)
+                        .put("categoryFilter", catName));
+                sites.put(site);
+                categories.put(cat);
+            }
+        }
+
+        synthetic.put("lives", lives);
+        synthetic.put("sites", sites);
+        synthetic.put("class", categories);
+        return synthetic;
+    }
+
+    private static String extractGroupTitle(String line) {
+        // #EXTGRP:CategoryName
+        if (line.startsWith("#EXTGRP:")) {
+            return line.substring(8).trim();
+        }
+        // #EXT-X-STREAM-INF:...,GROUP-ID="CategoryName"
+        Matcher m = Pattern.compile("GROUP-ID=\"([^\"]+)\"").matcher(line);
+        if (m.find()) return m.group(1);
+        return null;
+    }
+
+    private static String extractNameFromExtinf(String line) {
+        // #EXTINF:-1 tvg-id="" tvg-name="ChannelName" tvg-logo="logo.png" group-title="Category",ChannelName
+        Matcher m = Pattern.compile("tvg-name=\"([^\"]+)\"").matcher(line);
+        if (m.find()) return m.group(1);
+        // Fallback to comma-separated name at the end
+        int commaIdx = line.lastIndexOf(',');
+        if (commaIdx >= 0 && commaIdx < line.length() - 1) {
+            return line.substring(commaIdx + 1).trim();
+        }
+        return null;
+    }
+
+    private static String extractLogoFromExtinf(String line) {
+        Matcher m = Pattern.compile("tvg-logo=\"([^\"]+)\"").matcher(line);
+        if (m.find()) return m.group(1);
+        return null;
+    }
+
+    /** 检测是否为纯文本 URL 列表（每行一个 URL，可选 "分组名,URL" 或 "分组名|URL" 格式）。 */
+    private static boolean looksLikePlainTextUrlList(String text) {
+        if (text == null) return false;
+        String[] lines = text.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        int urlCount = 0;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+            if (isHttp(trimmed) || trimmed.contains(",") || trimmed.contains("|")) {
+                urlCount++;
+                if (urlCount >= 2) return true; // At least 2 valid lines
+            }
+        }
+        return urlCount >= 1;
+    }
+
+    /** 解析纯文本 URL 列表为合成的 CMS 配置。 */
+    private static JSONObject parsePlainTextUrlList(String text, String origin) throws JSONException {
+        JSONObject synthetic = new JSONObject();
+        JSONArray sites = new JSONArray();
+        JSONArray categories = new JSONArray();
+
+        String[] lines = text.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        Map<String, List<String>> groupMap = new LinkedHashMap<>();
+        String currentGroup = "默认分组";
+
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+
+            String url = trimmed;
+            String name = null;
+
+            // Check for "GroupName,URL" or "GroupName|URL" format
+            if (trimmed.contains(",") || trimmed.contains("|")) {
+                String[] parts = trimmed.split("[,|]", 2);
+                if (parts.length == 2) {
+                    String maybeGroup = parts[0].trim();
+                    String maybeUrl = parts[1].trim();
+                    if (isHttp(maybeUrl)) {
+                        currentGroup = maybeGroup;
+                        url = maybeUrl;
+                    }
+                }
+            }
+
+            if (!isHttp(url)) continue;
+
+            groupMap.computeIfAbsent(currentGroup, k -> new ArrayList<>()).add(url);
+        }
+
+        // Create sites from groups
+        for (Map.Entry<String, List<String>> entry : groupMap.entrySet()) {
+            String groupName = entry.getKey();
+            List<String> urls = entry.getValue();
+
+            JSONObject cat = new JSONObject();
+            String catId = "grp_" + Math.abs(groupName.hashCode());
+            cat.put("type_name", groupName);
+            cat.put("type_id", catId);
+            categories.put(cat);
+
+            JSONObject site = new JSONObject();
+            site.put("key", "txt_" + catId);
+            site.put("name", groupName + " (URL列表)");
+            site.put("type", 3);
+            site.put("api", "csp_PlainTextUrlList");
+            JSONObject ext = new JSONObject();
+            JSONArray urlArray = new JSONArray();
+            for (String u : urls) urlArray.put(u);
+            ext.put("urls", urlArray);
+            site.put("ext", ext);
+            sites.put(site);
+        }
+
+        // Fallback if no groups found
+        if (sites.length() == 0) {
+            JSONObject site = new JSONObject();
+            site.put("key", "txt_fallback");
+            site.put("name", "URL列表 (默认)");
+            site.put("type", 3);
+            site.put("api", "csp_PlainTextUrlList");
+            JSONObject ext = new JSONObject();
+            ext.put("urls", new JSONArray().put(origin));
+            site.put("ext", ext);
+            sites.put(site);
+        }
+
+        synthetic.put("sites", sites);
+        synthetic.put("class", categories);
+        return synthetic;
+    }
+
     public static Config parseConfig(String text, String origin) throws Exception {
         if (text == null || text.length() > MAX_JSON || utf8ByteLength(text) > MAX_JSON) {
             throw new IOException("配置超过 16 MB 限制");
@@ -1044,18 +1256,13 @@ public final class Cms {
                     && (trimmed.startsWith("#EXTM3U")
                             || trimmed.contains("#EXTINF:")
                             || trimmed.contains(",#genre#"))) {
-                JSONObject synthetic = new JSONObject();
-                JSONArray lives = new JSONArray();
-                lives.put(new JSONObject().put("name", "电视直播").put("url", origin));
-                synthetic.put("lives", lives);
-                JSONArray sites = new JSONArray();
-                sites.put(
-                        new JSONObject()
-                                .put("key", "live-only-placeholder")
-                                .put("name", "仅直播源 (请在直播页观看)")
-                                .put("type", 3)
-                                .put("api", "csp_LivePlaceholder"));
-                synthetic.put("sites", sites);
+                // Enhanced m3u8 playlist parsing with category support
+                JSONObject synthetic = parseM3u8Playlist(trimmed, origin);
+                trimmed = synthetic.toString();
+                text = trimmed;
+            } else if (looksLikePlainTextUrlList(trimmed)) {
+                // Plain text URL list: one URL per line, optionally "GroupName,URL" or "GroupName|URL"
+                JSONObject synthetic = parsePlainTextUrlList(trimmed, origin);
                 trimmed = synthetic.toString();
                 text = trimmed;
             } else if (looksLikeDrpyRule(trimmed) && (origin == null || origin.isEmpty())) {
