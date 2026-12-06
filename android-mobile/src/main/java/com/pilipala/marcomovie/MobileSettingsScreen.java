@@ -414,6 +414,21 @@ final class MobileSettingsScreen {
                         tagged(
                                 MobileSectionGroup.navRow(
                                         a,
+                                        MobileIcons.IC_FILTER,
+                                        TINT_CORAL,
+                                        "广告引擎",
+                                        a.mobilePrefs().getBoolean(Prefs.HLS_AD_STRIP, false)
+                                                ? "已开启"
+                                                : "已关闭",
+                                        () ->
+                                                openSubPage(
+                                                        shell,
+                                                        MobileSettingsIndex.SUB_ADENGINE,
+                                                        "")),
+                                "ms-grp-adengine"),
+                        tagged(
+                                MobileSectionGroup.navRow(
+                                        a,
                                         MobileIcons.IC_PALETTE,
                                         p.accent,
                                         "外观与导航",
@@ -490,22 +505,7 @@ final class MobileSettingsScreen {
                                                         shell,
                                                         MobileSettingsIndex.SUB_SERVICES,
                                                         "")),
-                                "ms-grp-5"),
-                        tagged(
-                                MobileSectionGroup.navRow(
-                                        a,
-                                        MobileIcons.IC_FILTER,
-                                        TINT_CORAL,
-                                        "广告引擎",
-                                        a.mobilePrefs().getBoolean(Prefs.HLS_AD_STRIP, false)
-                                                ? "已开启"
-                                                : "已关闭",
-                                        () ->
-                                                openSubPage(
-                                                        shell,
-                                                        MobileSettingsIndex.SUB_ADENGINE,
-                                                        "")),
-                                "ms-grp-adengine")));
+                                "ms-grp-5")));
 
         // Cluster 3 — 互联与系统
         String syncVal = a.privateMode ? "隐私空间" : "WebDAV / 局域网";
