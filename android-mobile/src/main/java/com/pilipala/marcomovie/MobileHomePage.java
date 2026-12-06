@@ -50,6 +50,10 @@ final class MobileHomePage {
         void writeMarker(String siteKey);
     }
 
+    interface OnCategorySwipeListener {
+        void onSwipe(float dx);
+    }
+
     /**
      * Request-owned loading-site crash guard: ensures an older slow request finishing after a newer
      * request started can never clear the newer request's marker, and normal backgrounding clears
@@ -683,97 +687,6 @@ final class MobileHomePage {
 
         // Full-bleed edge-to-edge stage: Hero billboard starts at physical screen y = 0 right
         // underneath the transparent status bar & floating iOS-style brand header.
-        // 可左右滑动切换分类页面：向左滑跳到下一个分类，向右滑跳到上一个分类
-        // 垂直滚动不受影响，仅在水平滑动明显大于垂直滚动时才拦截并切换
-        // 使用数组引用后续定义的变量（catRow 等在 page 创建后才初始化）
-        final float[] swipeStartX = {0f};
-        final float[] swipeStartY = {0f};
-        final boolean[] swipeIntercepted = {false};
-        final LinearLayout[] catRowRef = {null};
-        final int[] curPageRef = {0};
-        final String[] selCatIdRef = {""};
-        final Runnable[] rebuildRef = {null};
-        final Runnable[] fetchRef = {null};
-        FrameLayout page = new FrameLayout(a) {
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent ev) {
-                switch (ev.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        swipeStartX[0] = ev.getX();
-                        swipeStartY[0] = ev.getY();
-                        swipeIntercepted[0] = false;
-                        return false;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = Math.abs(ev.getX() - swipeStartX[0]);
-                        float dy = Math.abs(ev.getY() - swipeStartY[0]);
-                        if (!swipeIntercepted[0] && dx > a.dp(20) && dx > dy) {
-                            swipeIntercepted[0] = true;
-                            return true;
-                        }
-                        return false;
-                }
-                return false;
-            }
-
-            @Override
-            public boolean onTouchEvent(MotionEvent ev) {
-                if (swipeIntercepted[0]) {
-                    switch (ev.getActionMasked()) {
-                        case MotionEvent.ACTION_UP:
-                        case MotionEvent.ACTION_CANCEL:
-                            float endX = ev.getX();
-                            float dx = endX - swipeStartX[0];
-                            swipeIntercepted[0] = false;
-                            float threshold = a.dp(80);
-                            if (Math.abs(dx) > threshold) {
-                                LinearLayout cr = catRowRef[0];
-                                if (cr != null) {
-                                    int childCount = cr.getChildCount();
-                                    int currentIndex = -1;
-                                    String sel = selCatIdRef[0];
-                                    for (int i = 0; i < childCount; i++) {
-                                        View chip = cr.getChildAt(i);
-                                        Object tag = chip.getTag();
-                                        if (tag instanceof String) {
-                                            String tagStr = (String) tag;
-                                            String id = tagStr.replace("home-tab:", "");
-                                            boolean isCurrent = id.equals("0")
-                                                    ? "".equals(sel)
-                                                    : id.equals(sel);
-                                            if (isCurrent) {
-                                                currentIndex = i;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    int nextIndex;
-                                    if (dx < 0) {
-                                        nextIndex = Math.min(currentIndex + 1, childCount - 1);
-                                    } else {
-                                        nextIndex = Math.max(currentIndex - 1, 0);
-                                    }
-                                    if (nextIndex >= 0 && nextIndex < childCount && nextIndex != currentIndex) {
-                                        View nextChip = cr.getChildAt(nextIndex);
-                                        Object tag = nextChip.getTag();
-                                        if (tag instanceof String) {
-                                            String tagStr = (String) tag;
-                                            String id = tagStr.replace("home-tab:", "");
-                                            selCatIdRef[0] = id.equals("0") ? "" : id;
-                                            curPageRef[0] = 1;
-                                            rebuildRef[0].run();
-                                            fetchRef[0].run();
-                                        }
-                                    }
-                                }
-                            }
-                            return true;
-                    }
-                }
-                return super.onTouchEvent(ev);
-            }
-        };
-        container.addView(page, new FrameLayout.LayoutParams(-1, -1));
-
         // 1. Scrollable full-bleed content area (bottom layer)
         // Wrap HeroAtmosphereView BEHIND body inside scrollContentHost so the continuous Rex aura
         // flows behind the Hero and first shelf without EVER stretching gaps between body children
@@ -796,6 +709,51 @@ final class MobileHomePage {
         body.setPadding(0, standardTopPad, 0, bottomPad);
         scrollContentHost.addView(body, new FrameLayout.LayoutParams(-1, -2));
         sv.addView(scrollContentHost, new ScrollView.LayoutParams(-1, -2));
+
+        final OnCategorySwipeListener[] swipeListener = {null};
+        FrameLayout page = new FrameLayout(a) {
+            private float startX = 0, startY = 0;
+            private boolean interceptHorizontal = false;
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX = ev.getX();
+                        startY = ev.getY();
+                        interceptHorizontal = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(ev.getX() - startX);
+                        float dy = Math.abs(ev.getY() - startY);
+                        if (!interceptHorizontal && dx > a.dp(20) && dx > dy) {
+                            interceptHorizontal = true;
+                            return true;
+                        }
+                        return false;
+                }
+                return false;
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (interceptHorizontal) {
+                    switch (ev.getActionMasked()) {
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            float endX = ev.getX();
+                            float dx = endX - startX;
+                            interceptHorizontal = false;
+                            if (swipeListener[0] != null) {
+                                swipeListener[0].onSwipe(dx);
+                            }
+                            return true;
+                    }
+                }
+                return super.onTouchEvent(ev);
+            }
+        };
+        container.addView(page, new FrameLayout.LayoutParams(-1, -1));
         page.addView(sv, new FrameLayout.LayoutParams(-1, -1));
 
         // Full-bleed Immersive Cinema Hero slot (placed first at y = 0 when on "推荐")
@@ -845,6 +803,9 @@ final class MobileHomePage {
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(0, -2, 1f);
         csLp.rightMargin = a.dp(8);
         categoryBarWrap.addView(catScroll, csLp);
+
+        final int[] curPage = {1};
+        final Runnable[] fetchListing = new Runnable[1];
 
         // Right vector funnel filter button (shows animated accent count badge when active)
         final LinearLayout filterBtn = a.row();
@@ -1157,11 +1118,9 @@ final class MobileHomePage {
         final List<Cms.Category> categories = new ArrayList<>();
         final List<Cms.Video> currentVideos = new ArrayList<>();
         final String[] filterSchemaHolder = {"{}"};
-        final int[] curPage = {1};
         final int[] totalPages = {1};
         final int[] reqId = {0};
         final int[] lastFilterBadgeCount = {0};
-        final Runnable[] fetchListing = new Runnable[1];
 
         final Runnable rebuildChips =
                 new Runnable() {
@@ -1674,12 +1633,48 @@ final class MobileHomePage {
         rebuildChips.run();
         fetchListing[0].run();
 
-        // 将引用指向实际变量（catRow 等在此处才初始化完成）
-        catRowRef[0] = catRow;
-        curPageRef[0] = curPage[0];
-        selCatIdRef[0] = selectedCategoryId;
-        rebuildRef[0] = rebuildChips;
-        fetchRef[0] = fetchListing[0];
+        // 设置左右滑动切换分类回调（所有变量已定义）
+        swipeListener[0] = new OnCategorySwipeListener() {
+            @Override
+            public void onSwipe(float dx) {
+                float threshold = a.dp(80);
+                if (Math.abs(dx) <= threshold) return;
+                int childCount = catRow.getChildCount();
+                int currentIndex = -1;
+                for (int i = 0; i < childCount; i++) {
+                    View chip = catRow.getChildAt(i);
+                    Object tag = chip.getTag();
+                    if (tag instanceof String) {
+                        String tagStr = (String) tag;
+                        String id = tagStr.replace("home-tab:", "");
+                        boolean isCurrent = id.equals("0")
+                                ? selectedCategoryId.isEmpty()
+                                : id.equals(selectedCategoryId);
+                        if (isCurrent) {
+                            currentIndex = i;
+                            break;
+                        }
+                    }
+                }
+                int nextIndex;
+                if (dx < 0) {
+                    nextIndex = Math.min(currentIndex + 1, childCount - 1);
+                } else {
+                    nextIndex = Math.max(currentIndex - 1, 0);
+                }
+                if (nextIndex >= 0 && nextIndex < childCount && nextIndex != currentIndex) {
+                    Object tag = catRow.getChildAt(nextIndex).getTag();
+                    if (tag instanceof String) {
+                        String tagStr = (String) tag;
+                        String id = tagStr.replace("home-tab:", "");
+                        selectedCategoryId = id.equals("0") ? "" : id;
+                        curPage[0] = 1;
+                        rebuildChips.run();
+                        fetchListing[0].run();
+                    }
+                }
+            }
+        };
     }
 
     private static void addCatChip(
