@@ -1266,6 +1266,7 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle b) {
         super.onCreate(b);
         HlsRuleConfig.init(this);
+        HlsStreamProxy.initContext(this);
         if (getResources() != null && getResources().getConfiguration() != null) {
             lastUiModeNight =
                     getResources().getConfiguration().uiMode

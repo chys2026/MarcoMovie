@@ -35,6 +35,18 @@ public final class HlsStreamProxy {
     private static final Pattern EXTINF_DURATION =
             Pattern.compile("^#EXTINF:([0-9]+(?:\\.[0-9]+)?)");
 
+    /** 由 MainActivity 初始化时设置，用于广告拦截统计记录。 */
+    private static android.content.Context appContext;
+
+    /** 用给定 Context 初始化（与 HlsRuleConfig.init 对应）。 */
+    static void initContext(android.content.Context ctx) {
+        appContext = ctx;
+    }
+
+    static android.content.Context getAppContext() {
+        return appContext;
+    }
+
     static final class Session {
         final String id;
         final Map<String, String> headers;
@@ -265,6 +277,12 @@ public final class HlsStreamProxy {
                     String[] cleanedLines = result.manifest.split("\n", -1);
                     lines = new ArrayList<>(cleanedLines.length);
                     Collections.addAll(lines, cleanedLines);
+                    // 记录广告拦截统计
+                    if (result.removedSegmentDetails != null && getAppContext() != null) {
+                        for (HlsManifestCleaner.RemovedSegment rs : result.removedSegmentDetails) {
+                            HlsAdBlockStats.recordBlock(getAppContext(), rs.ruleId, rs.durationSec);
+                        }
+                    }
                 }
             }
         }

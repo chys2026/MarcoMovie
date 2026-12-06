@@ -62,6 +62,7 @@ public final class HlsManifestCleaner {
                 Rule matchedRule = matchRule(baseUrl, segment, rules);
                 if (matchedRule != null) {
                     segment.removed = true;
+                    segment.matchedRuleId = matchedRule.id;
                     removedCount++;
                     removedDurationSec += segment.durationSec;
                     Long prev = ruleCounts.get(matchedRule.id);
@@ -364,6 +365,7 @@ public final class HlsManifestCleaner {
         private final double durationSec;
         private final boolean discontinuityBefore;
         private boolean removed;
+        String matchedRuleId;  // 匹配到的规则 ID，用于统计
 
         Segment(List<String> leadingLines, String uri, double durationSec,
                 boolean discontinuityBefore) {
