@@ -2,17 +2,11 @@ package com.pilipala.marcomovie;
 
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.FrameLayout;
@@ -30,172 +24,34 @@ final class CatalogScreen {
     private CatalogScreen() {}
 
     /**
-     * 自定义水平翻页器，支持左右滑动切换分类。
-     * 不依赖 ViewPager2/Fragment，使用 HorizontalScrollView + 手势检测实现。
+     * 水平滚动的分类标签栏，支持左右滑动浏览所有分类。
+     * 每个分类为一个可点击按钮，点击后打开新 Screen 显示该分类内容。
+     * 不依赖 ViewPager2/Fragment，使用 HorizontalScrollView 实现。
      */
     private static class HorizontalPager extends HorizontalScrollView {
-        private final List<View> pages = new ArrayList<>();
-        private final LinearLayout container;
         private final MainActivity activity;
         private final Cms.Site site;
-        private final List<Cms.Category> categories;
-        private int currentPage = 0;
-        private int pageWidth = 0;
-        private boolean isDragging = false;
-        private float lastX = 0;
-        private final int touchSlop;
-        private final VelocityTracker velocityTracker = VelocityTracker.obtain();
 
         public HorizontalPager(MainActivity a, List<Cms.Category> cats, Cms.Site site) {
             super(a);
             this.activity = a;
             this.site = site;
-            this.categories = cats;
 
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
-            setFillViewport(true);
+            setFillViewport(false);
 
-            container = new LinearLayout(a);
+            LinearLayout container = new LinearLayout(a);
             container.setOrientation(LinearLayout.HORIZONTAL);
-            container.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+            container.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
             addView(container);
 
-            touchSlop = ViewConfiguration.get(a).getScaledTouchSlop();
-
-            // 创建页面
             for (Cms.Category c : cats) {
-                View page = createCategoryPage(a, c);
-                pages.add(page);
-                container.addView(page, new LinearLayout.LayoutParams(-1, -1));
-            }
-
-            // 监听布局完成后获取页面宽度
-            getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                @Override
-                public void onGlobalLayout() {
-                    if (pageWidth == 0 && getWidth() > 0) {
-                        pageWidth = getWidth();
-                        // 设置容器宽度为页面数 * 页面宽度
-                        ViewGroup.LayoutParams lp = container.getLayoutParams();
-                        lp.width = pageWidth * cats.size();
-                        container.setLayoutParams(lp);
-                        getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                    }
-                }
-            });
-        }
-
-        private View createCategoryPage(MainActivity a, Cms.Category c) {
-            FrameLayout page = new FrameLayout(a);
-            page.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
-
-            // 使用 Runnable 加载分类内容
-            Runnable loadContent = () -> videos(activity, site, c.id, c.name, 1, null);
-
-            // 创建一个占位容器
-            LinearLayout placeholder = new LinearLayout(a);
-            placeholder.setOrientation(LinearLayout.VERTICAL);
-            placeholder.setLayoutParams(new ViewGroup.LayoutParams(-1, -1));
-
-            // 预加载第一页
-            if (pages.isEmpty()) {
-                new Handler(Looper.getMainLooper()).post(loadContent);
-            }
-
-            page.addView(placeholder);
-            page.setTag(loadContent);
-
-            return page;
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent ev) {
-            // 总是拦截触摸事件以支持滑动
-            return true;
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent ev) {
-            velocityTracker.addMovement(ev);
-
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    isDragging = true;
-                    lastX = ev.getX();
-                    velocityTracker.clear();
-                    velocityTracker.addMovement(ev);
-                    return true;
-
-                case MotionEvent.ACTION_MOVE:
-                    if (isDragging) {
-                        float deltaX = ev.getX() - lastX;
-                        // 使用 scrollBy 实现平滑滑动
-                        scrollBy((int) -deltaX, 0);
-                        lastX = ev.getX();
-                    }
-                    return true;
-
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    isDragging = false;
-                    velocityTracker.computeCurrentVelocity(1000);
-                    float velocityX = velocityTracker.getXVelocity();
-
-                    // 根据速度和位置决定吸附到哪一页
-                    snapToPage(velocityX);
-                    velocityTracker.clear();
-                    return true;
-            }
-            return super.onTouchEvent(ev);
-        }
-
-        private void snapToPage(float velocityX) {
-            if (pageWidth == 0) pageWidth = getWidth();
-            if (pageWidth == 0) return;
-
-            int scrollX = getScrollX();
-            int targetPage = currentPage;
-
-            // 根据速度和当前位置决定目标页面
-            if (Math.abs(velocityX) > 500) {
-                // 快速滑动，根据速度方向翻页
-                targetPage = velocityX < 0 ? currentPage + 1 : currentPage - 1;
-            } else {
-                // 慢速滑动，根据滑动距离决定
-                float offset = (float) scrollX / pageWidth;
-                targetPage = Math.round(offset);
-            }
-
-            // 边界检查
-            targetPage = Math.max(0, Math.min(targetPage, pages.size() - 1));
-
-            if (targetPage != currentPage) {
-                currentPage = targetPage;
-                loadPageIfNeeded(currentPage);
-            }
-
-            // 平滑滚动到目标页面
-            int targetX = targetPage * pageWidth;
-            smoothScrollTo(targetX, 0);
-        }
-
-        private void loadPageIfNeeded(int pageIndex) {
-            if (pageIndex >= 0 && pageIndex < pages.size()) {
-                View page = pages.get(pageIndex);
-                Runnable loadContent = (Runnable) page.getTag();
-                if (loadContent != null) {
-                    page.setTag(null); // 只加载一次
-                    new Handler(Looper.getMainLooper()).post(loadContent);
-                }
-            }
-        }
-
-        public void setCurrentPage(int pageIndex) {
-            currentPage = Math.max(0, Math.min(pageIndex, pages.size() - 1));
-            if (pageWidth > 0) {
-                smoothScrollTo(currentPage * pageWidth, 0);
-                loadPageIfNeeded(currentPage);
+                Button btn = a.button(c.name, "category:" + c.id,
+                        () -> a.open(new MainActivity.Screen(
+                                () -> videos(a, site, c.id, c.name, 1, null)), true));
+                // 让按钮在水平容器中自适应宽度，保留内边距
+                container.addView(btn, new LinearLayout.LayoutParams(-2, -1));
             }
         }
     }
