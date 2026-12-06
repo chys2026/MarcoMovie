@@ -2,11 +2,18 @@ package com.pilipala.marcomovie;
 
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
+import android.util.SparseBooleanArray;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.FrameLayout;
@@ -28,31 +35,229 @@ final class CatalogScreen {
      * 每个分类为一个可点击按钮，点击后打开新 Screen 显示该分类内容。
      * 不依赖 ViewPager2/Fragment，使用 HorizontalScrollView 实现。
      */
+    /**
+     * 左右滑动切换分类的分页容器。每个分类占一个整屏页面，
+     * 支持触摸手势滑动切换。不依赖 ViewPager2/Fragment，不调用
+     * renderPage()（避免被重建页面时连带销毁）。
+     */
     private static class HorizontalPager extends HorizontalScrollView {
-        private final MainActivity activity;
+        private final MainActivity a;
         private final Cms.Site site;
+        private final List<Cms.Category> categories;
+        private final LinearLayout container;
+        private int pageWidth = 0;
+        private int currentPage = 0;
+        private float lastX = 0;
+        private boolean isDragging = false;
+        private final int touchSlop;
+        private final VelocityTracker velocityTracker = VelocityTracker.obtain();
+        private final SparseBooleanArray loaded = new SparseBooleanArray();
 
         public HorizontalPager(MainActivity a, List<Cms.Category> cats, Cms.Site site) {
             super(a);
-            this.activity = a;
+            this.a = a;
             this.site = site;
+            this.categories = cats;
 
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setFillViewport(false);
 
-            LinearLayout container = new LinearLayout(a);
+            container = new LinearLayout(a);
             container.setOrientation(LinearLayout.HORIZONTAL);
             container.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
             addView(container);
 
-            for (Cms.Category c : cats) {
-                Button btn = a.button(c.name, "category:" + c.id,
-                        () -> a.open(new MainActivity.Screen(
-                                () -> videos(a, site, c.id, c.name, 1, null)), true));
-                // 让按钮在水平容器中自适应宽度，保留内边距
-                container.addView(btn, new LinearLayout.LayoutParams(-2, -1));
+            touchSlop = ViewConfiguration.get(a).getScaledTouchSlop();
+
+            for (int i = 0; i < cats.size(); i++) {
+                container.addView(newPage(a));
             }
+
+            getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    if (pageWidth == 0 && getWidth() > 0) {
+                        pageWidth = getWidth();
+                        for (int i = 0; i < container.getChildCount(); i++) {
+                            View page = container.getChildAt(i);
+                            ViewGroup.LayoutParams lp = page.getLayoutParams();
+                            lp.width = pageWidth;
+                            page.setLayoutParams(lp);
+                        }
+                        getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        loadPage(0);
+                    }
+                }
+            });
+        }
+
+        private View newPage(MainActivity a) {
+            LinearLayout page = new LinearLayout(a);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+            TextView loading = a.text("加载中…", 14f, MainActivity.MUTED);
+            loading.setPadding(0, a.dp(20), 0, 0);
+            page.addView(loading);
+            return page;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            return true;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            velocityTracker.addMovement(ev);
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    isDragging = true;
+                    lastX = ev.getX();
+                    velocityTracker.clear();
+                    velocityTracker.addMovement(ev);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (isDragging) {
+                        float deltaX = ev.getX() - lastX;
+                        scrollBy((int) -deltaX, 0);
+                        lastX = ev.getX();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    isDragging = false;
+                    velocityTracker.computeCurrentVelocity(1000);
+                    float vx = velocityTracker.getXVelocity();
+                    snapToPage(vx);
+                    velocityTracker.clear();
+                    return true;
+            }
+            return super.onTouchEvent(ev);
+        }
+
+        private void snapToPage(float vx) {
+            if (pageWidth == 0) pageWidth = getWidth();
+            if (pageWidth == 0) return;
+            int scrollX = getScrollX();
+            int target = currentPage;
+            if (Math.abs(vx) > 500) {
+                target = vx < 0 ? currentPage + 1 : currentPage - 1;
+            } else {
+                target = Math.round((float) scrollX / pageWidth);
+            }
+            target = Math.max(0, Math.min(target, categories.size() - 1));
+            if (target != currentPage) {
+                currentPage = target;
+                loadPage(currentPage);
+            }
+            smoothScrollTo(target * pageWidth, 0);
+        }
+
+        private void loadPage(int index) {
+            if (index < 0 || index >= categories.size() || loaded.get(index)) return;
+            loaded.put(index, true);
+            Cms.Category c = categories.get(index);
+            ViewGroup page = (ViewGroup) container.getChildAt(index);
+            page.removeAllViews();
+
+            MobileTheme.Palette p = MobileTheme.of(a);
+            TextView title = a.text(c.name, 18f, p.textPrimary);
+            title.setTypeface(null, Typeface.BOLD);
+            title.setPadding(0, a.dp(8), 0, a.dp(8));
+            page.addView(title);
+
+            LinearLayout content = new LinearLayout(a);
+            content.setOrientation(LinearLayout.VERTICAL);
+            page.addView(content);
+
+            new Thread(() -> {
+                try {
+                    SourceEngine sel = a.engine(site);
+                    Cms.Listing list = Cms.listing(sel.category(c.id, 1));
+                    new Handler(Looper.getMainLooper()).post(() ->
+                            renderCategoryPage(content, a, site, c, list, 1));
+                } catch (Exception e) {
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        content.removeAllViews();
+                        content.addView(a.text("加载失败：" + e.getMessage(), 14f, MainActivity.MUTED));
+                    });
+                }
+            }).start();
+        }
+
+        private static void renderCategoryPage(LinearLayout content, MainActivity a,
+                Cms.Site site, Cms.Category c, Cms.Listing list, int page) {
+            content.removeAllViews();
+            if (list.videos.isEmpty()) {
+                TextView empty = a.text("这一页没有影片。", 14f, MainActivity.MUTED);
+                empty.setPadding(0, a.dp(12), 0, a.dp(12));
+                content.addView(empty);
+                return;
+            }
+            int cols = MobileHomePage.resolvePosterColumns(
+                    Math.max(240f, a.windowWidth() / a.getResources().getDisplayMetrics().density - 36f),
+                    a.isPortrait(),
+                    a.prefs.getInt(Prefs.MOBILE_POSTER_DENSITY, 1));
+            MobileTheme.Palette mp = MobileTheme.of(a);
+            LinearLayout cards = null;
+            for (int i = 0; i < list.videos.size(); i++) {
+                if (i % cols == 0) {
+                    cards = a.row();
+                    cards.setGravity(Gravity.TOP);
+                    cards.setClipChildren(false);
+                    cards.setClipToPadding(false);
+                    content.addView(cards);
+                }
+                Cms.Video v = list.videos.get(i);
+                LinearLayout card = a.vertical();
+                card.setPadding(a.dp(2), a.dp(2), a.dp(2), a.dp(6));
+                card.setClipChildren(false);
+                card.setClipToPadding(false);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                lp.setMargins(a.dp(4), a.dp(4), a.dp(14), a.dp(14));
+                cards.addView(card, lp);
+                FrameLayout art = new FrameLayout(a);
+                art.setBackground(MobileTheme.subtleBg(a, 12));
+                if (android.os.Build.VERSION.SDK_INT >= 21) {
+                    art.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                    UiCompat.setClipToOutline(art, true);
+                }
+                ImageView img = new ImageView(a);
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                art.addView(img, new FrameLayout.LayoutParams(-1, -1));
+                card.addView(art, new LinearLayout.LayoutParams(-1, a.dp(162)));
+                a.poster(v.poster, img);
+                TextView label = a.text(v.title, 13.5f, mp.textPrimary);
+                label.setPadding(a.dp(2), a.dp(10), a.dp(2), 0);
+                label.setLines(2);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                label.setTypeface(null, Typeface.BOLD);
+                card.addView(label);
+                TextView remark = a.text(v.remarks, 11.5f, mp.textSecondary);
+                remark.setPadding(a.dp(2), a.dp(2), a.dp(2), 0);
+                remark.setMaxLines(1);
+                remark.setEllipsize(TextUtils.TruncateAt.END);
+                card.addView(remark);
+                card.setClickable(true);
+                card.setTag("video:" + v.id);
+                card.setOnClickListener(view -> a.openListing(site, v));
+                MobileMotion.bindPress(card, 0.97f);
+            }
+            if (cards != null) {
+                int remainder = list.videos.size() % cols;
+                if (remainder > 0) {
+                    for (int i = remainder; i < cols; i++) {
+                        LinearLayout.LayoutParams blank =
+                                new LinearLayout.LayoutParams(0, 1, 1);
+                        blank.setMargins(a.dp(4), a.dp(4), a.dp(14), a.dp(14));
+                        cards.addView(new View(a), blank);
+                    }
+                }
+            }
+            LinearLayout paging = a.row();
+            paging.setPadding(0, a.dp(8), 0, a.dp(12));
+            content.addView(paging);
         }
     }
 
