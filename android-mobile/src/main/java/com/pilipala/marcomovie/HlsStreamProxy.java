@@ -262,9 +262,6 @@ public final class HlsStreamProxy {
         List<String> lines = new ArrayList<>(rawLines.length);
         Collections.addAll(lines, rawLines);
         if (stripAds) {
-            lines = stripDiscontinuityAds(lines, baseUrl);
-        }
-        if (stripAds) {
             List<AdEngineManifestCleaner.Rule> rules = AdEngineConfig.getRules();
             if (!rules.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
