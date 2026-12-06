@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** 与 MXboxS-Webhtv-Mobile 兼容的单条 HLS 去广告规则（schemaVersion 2 字段）。 */
-public class HlsAdRule {
+public class AdEngineRule {
 
     @SerializedName("id")
     private String id;
@@ -94,10 +94,10 @@ public class HlsAdRule {
     }
 
     /**
-     * 编译为 HlsManifestCleaner 可用的 Rule，并在编译前进行全部字段验证。
+     * 编译为 AdEngineManifestCleaner 可用的 Rule，并在编译前进行全部字段验证。
      * 任何非法字段均抛出 IllegalArgumentException，由调用方捕获并跳过。
      */
-    public HlsManifestCleaner.Rule compile() {
+    public AdEngineManifestCleaner.Rule compile() {
         if (getId().isEmpty()) {
             throw new IllegalArgumentException("Missing HLS rule id");
         }
@@ -124,7 +124,7 @@ public class HlsAdRule {
             throw new IllegalArgumentException("Invalid minimum signals");
         }
 
-        HlsManifestCleaner.Rule.Builder builder = HlsManifestCleaner.Rule.builder()
+        AdEngineManifestCleaner.Rule.Builder builder = AdEngineManifestCleaner.Rule.builder()
                 .id(getId())
                 .playlistHostSuffixes(getPlaylistHostSuffixes())
                 .playlistHostPatterns(getPlaylistHostRegex())

@@ -7,18 +7,18 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-/** 从 Assets 加载 HLS 去广告规则包（对应 MXbox BuiltinHlsRuleLoader）。 */
-public final class BuiltinHlsRuleLoader {
+/** 从 Assets 加载 HLS 去广告规则包（对应 MXbox AdEngineRuleLoader）。 */
+public final class AdEngineRuleLoader {
 
     private static final String ASSET = "rules/hls_rules.json";
-    private static volatile HlsRulePackage cached;
+    private static volatile AdEngineRulePackage cached;
 
-    private BuiltinHlsRuleLoader() {}
+    private AdEngineRuleLoader() {}
 
-    public static HlsRulePackage getPackage(Context ctx) {
-        HlsRulePackage value = cached;
+    public static AdEngineRulePackage getPackage(Context ctx) {
+        AdEngineRulePackage value = cached;
         if (value != null) return value;
-        synchronized (BuiltinHlsRuleLoader.class) {
+        synchronized (AdEngineRuleLoader.class) {
             if (cached == null) {
                 cached = load(ctx);
             }
@@ -26,14 +26,14 @@ public final class BuiltinHlsRuleLoader {
         }
     }
 
-    private static HlsRulePackage load(Context ctx) {
+    private static AdEngineRulePackage load(Context ctx) {
         try {
             InputStream is = ctx.getAssets().open(ASSET);
             String json = readFully(is);
             is.close();
-            return HlsRulePackage.parse(json);
+            return AdEngineRulePackage.parse(json);
         } catch (Exception e) {
-            return new HlsRulePackage();
+            return new AdEngineRulePackage();
         }
     }
 

@@ -15,7 +15,7 @@ import java.util.Map;
  * HLS 广告拦截统计（对应 MXbox AdBlockStatsStore / AdBlockLog）。
  * 记录拦截次数、时长、规则命中统计。
  */
-public final class HlsAdBlockStats {
+public final class AdEngineStats {
 
     private static final String PREFS_NAME = "marcomovie_hls_ad_stats";
     private static final String KEY_TOTAL_BLOCKED = "total_blocked";
@@ -26,7 +26,7 @@ public final class HlsAdBlockStats {
     private static final Gson GSON = new Gson();
     private static final Type MAP_TYPE = new TypeToken<Map<String, Long>>() {}.getType();
 
-    private HlsAdBlockStats() {}
+    private AdEngineStats() {}
 
     /** 记录一次拦截。 */
     public static void recordBlock(Context ctx, String ruleId, double durationSec) {

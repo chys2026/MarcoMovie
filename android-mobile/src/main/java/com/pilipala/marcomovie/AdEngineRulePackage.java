@@ -7,7 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** 与 MXboxS-Webhtv-Mobile 兼容的 HLS 规则包（schemaVersion 2）。 */
-public class HlsRulePackage {
+public class AdEngineRulePackage {
 
     @SerializedName("schemaVersion")
     private int schemaVersion;
@@ -16,14 +16,14 @@ public class HlsRulePackage {
     @SerializedName("version")
     private int version;
     @SerializedName("rules")
-    private List<HlsAdRule> rules;
+    private List<AdEngineRule> rules;
 
-    public static HlsRulePackage parse(String json) {
+    public static AdEngineRulePackage parse(String json) {
         try {
-            HlsRulePackage value = new Gson().fromJson(json, HlsRulePackage.class);
-            return (value == null || value.schemaVersion != 2) ? new HlsRulePackage() : value;
+            AdEngineRulePackage value = new Gson().fromJson(json, AdEngineRulePackage.class);
+            return (value == null || value.schemaVersion != 2) ? new AdEngineRulePackage() : value;
         } catch (Throwable e) {
-            return new HlsRulePackage();
+            return new AdEngineRulePackage();
         }
     }
 
@@ -39,7 +39,7 @@ public class HlsRulePackage {
         return version;
     }
 
-    public List<HlsAdRule> getRules() {
+    public List<AdEngineRule> getRules() {
         return rules == null ? Collections.emptyList() : rules;
     }
 }

@@ -16,7 +16,7 @@ import java.util.List;
  * HLS 广告规则用户存储（对应 MXbox UserAdRuleStore / ImportedAdRuleCandidateStore）。
  * 使用 SharedPreferences 持久化，支持导入/导出 JSON。
  */
-public final class HlsAdRuleStore {
+public final class AdEngineRuleStore {
 
     private static final String PREFS_NAME = "marcomovie_hls_ad_rules";
     private static final String KEY_USER_RULES = "user_hls_rules";
@@ -24,9 +24,9 @@ public final class HlsAdRuleStore {
 
     private static final int MAX_RULES = 64;
     private static final Gson GSON = new Gson();
-    private static final Type RULE_LIST_TYPE = new TypeToken<List<HlsAdRule>>() {}.getType();
+    private static final Type RULE_LIST_TYPE = new TypeToken<List<AdEngineRule>>() {}.getType();
 
-    private HlsAdRuleStore() {}
+    private AdEngineRuleStore() {}
 
     /** 获取用户启用/禁用的规则 ID 列表。 */
     public static List<String> getEnabledRuleIds(Context ctx) {
@@ -73,7 +73,7 @@ public final class HlsAdRuleStore {
         // 验证 JSON 格式
         if (!TextUtils.isEmpty(json)) {
             try {
-                List<HlsAdRule> rules = GSON.fromJson(json, RULE_LIST_TYPE);
+                List<AdEngineRule> rules = GSON.fromJson(json, RULE_LIST_TYPE);
                 if (rules != null && rules.size() > MAX_RULES) {
                     throw new IllegalArgumentException("规则数量超过限制: " + MAX_RULES);
                 }
@@ -84,12 +84,12 @@ public final class HlsAdRuleStore {
         prefs.edit().putString(KEY_USER_RULES, json).apply();
     }
 
-    /** 解析用户规则为 HlsAdRule 列表。 */
-    public static List<HlsAdRule> getUserRules(Context ctx) {
+    /** 解析用户规则为 AdEngineRule 列表。 */
+    public static List<AdEngineRule> getUserRules(Context ctx) {
         String json = getUserRulesJson(ctx);
         if (TextUtils.isEmpty(json)) return Collections.emptyList();
         try {
-            List<HlsAdRule> rules = GSON.fromJson(json, RULE_LIST_TYPE);
+            List<AdEngineRule> rules = GSON.fromJson(json, RULE_LIST_TYPE);
             return rules != null ? rules : Collections.emptyList();
         } catch (Exception e) {
             return Collections.emptyList();

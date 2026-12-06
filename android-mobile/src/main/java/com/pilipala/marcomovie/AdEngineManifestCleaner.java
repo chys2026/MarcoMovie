@@ -14,7 +14,7 @@ import java.util.Map;
  * 与 MXboxS-Webhtv-Mobile 兼容的 HLS 清单纯文本去广告清理器（Java 8 兼容）。
  * 网络获取和 URI 代理重写保持在该类之外。
  */
-public final class HlsManifestCleaner {
+public final class AdEngineManifestCleaner {
 
     private static final double MAX_REMOVAL_RATIO = 0.35;
     private static final double MAX_REMOVED_DURATION_SEC = 90;
@@ -23,7 +23,7 @@ public final class HlsManifestCleaner {
     private static final int MAX_REGEX_COUNT = 32;
     private static final int MAX_REGEX_LENGTH = 512;
 
-    private HlsManifestCleaner() {}
+    private AdEngineManifestCleaner() {}
 
     /**
      * 清理 HLS 播放列表文本。

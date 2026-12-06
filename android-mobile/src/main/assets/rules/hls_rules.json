@@ -1,10 +1,10 @@
 {
   "schemaVersion": 2,
-  "packageId": "marcomovie-builtin-hls",
+  "packageId": "marcomovie-adengine",
   "version": 1,
   "rules": [
     {
-      "id": "hls-ad-url-keywords",
+      "id": "adengine-url-keywords",
       "name": "广告 URL 关键字自动识别",
       "version": 1,
       "enabledByDefault": true,
@@ -23,7 +23,7 @@
       "minimumSignals": 2
     },
     {
-      "id": "hls-ad-short-discontinuity",
+      "id": "adengine-short-discontinuity",
       "name": "短时长 + 不连续标记广告",
       "version": 1,
       "enabledByDefault": true,
@@ -39,7 +39,7 @@
       "minimumSignals": 2
     },
     {
-      "id": "hls-ad-cross-domain-short",
+      "id": "adengine-cross-domain-short",
       "name": "跨域短时长广告分段",
       "version": 1,
       "enabledByDefault": true,
@@ -55,7 +55,7 @@
       "minimumSignals": 2
     },
     {
-      "id": "hls-ad-known-domains",
+      "id": "adengine-known-domains",
       "name": "已知广告服务器域名",
       "version": 1,
       "enabledByDefault": true,

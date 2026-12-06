@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** 与 MXboxS-Webhtv-Mobile 兼容的 HLS 去广告规则配置（编译、缓存、启用禁用覆盖、用户规则合并、统计）。 */
-public final class HlsRuleConfig {
+public final class AdEngineConfig {
 
     /** 外部规则文件为空时，自动启用的内置默认规则。 */
     private static final String DEFAULT_RULES_JSON = "{\n"
@@ -110,10 +110,10 @@ public final class HlsRuleConfig {
     private static final String PREFS_NAME = "marcomovie_hls_ad_rules";
     private static final String KEY_DISABLED_RULE = "disabled_rule_";
 
-    private static volatile List<HlsManifestCleaner.Rule> compiled;
+    private static volatile List<AdEngineManifestCleaner.Rule> compiled;
     private static volatile boolean initialized;
 
-    private HlsRuleConfig() {}
+    private AdEngineConfig() {}
 
     /** 初始化并编译规则（应在有 Context 时调用一次，如 Application.onCreate）。 */
     public static synchronized void init(Context ctx) {
@@ -124,7 +124,7 @@ public final class HlsRuleConfig {
         compiled = compileRules(loadMergedRulesJson(ctx));
     }
 
-    public static synchronized List<HlsManifestCleaner.Rule> getRules() {
+    public static synchronized List<AdEngineManifestCleaner.Rule> getRules() {
         if (!initialized) {
             return Collections.emptyList();
         }
@@ -137,12 +137,12 @@ public final class HlsRuleConfig {
     }
 
     /** 是否启用指定规则（用户规则优先，其次 SharedPreferences 覆盖，最后默认值）。 */
-    public static boolean isRuleEnabled(Context ctx, HlsAdRule rule) {
+    public static boolean isRuleEnabled(Context ctx, AdEngineRule rule) {
         // 1. 用户规则存储优先
-        if (HlsAdRuleStore.isRuleEnabled(ctx, rule.getId())) {
+        if (AdEngineRuleStore.isRuleEnabled(ctx, rule.getId())) {
             return true;
         }
-        if (HlsAdRuleStore.getEnabledRuleIds(ctx).contains(rule.getId())) {
+        if (AdEngineRuleStore.getEnabledRuleIds(ctx).contains(rule.getId())) {
             // 用户明确禁用了
             return false;
         }
@@ -155,8 +155,8 @@ public final class HlsRuleConfig {
     }
 
     /** 禁用/启用指定规则（持久化到用户规则存储）。 */
-    public static void setRuleEnabled(Context ctx, HlsAdRule rule, boolean enabled) {
-        HlsAdRuleStore.toggleRuleEnabled(ctx, rule.getId());
+    public static void setRuleEnabled(Context ctx, AdEngineRule rule, boolean enabled) {
+        AdEngineRuleStore.toggleRuleEnabled(ctx, rule.getId());
         // 兼容旧存储
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String key = KEY_DISABLED_RULE + rule.getId();
@@ -168,11 +168,11 @@ public final class HlsRuleConfig {
     /** 获取所有规则的启用状态（用于 UI 显示）。 */
     public static List<RuleStatus> getAllRuleStatuses(Context ctx) {
         // 合并内置规则 + assets 规则 + 用户规则
-        List<HlsAdRule> allRules = getAllRules(ctx);
+        List<AdEngineRule> allRules = getAllRules(ctx);
         List<RuleStatus> statuses = new ArrayList<>();
-        for (HlsAdRule rule : allRules) {
+        for (AdEngineRule rule : allRules) {
             boolean enabled = isRuleEnabled(ctx, rule);
-            boolean userDefined = HlsAdRuleStore.getUserRules(ctx).stream()
+            boolean userDefined = AdEngineRuleStore.getUserRules(ctx).stream()
                     .anyMatch(r -> r.getId().equals(rule.getId()));
             statuses.add(new RuleStatus(rule, enabled, userDefined));
         }
@@ -181,11 +181,11 @@ public final class HlsRuleConfig {
 
     /** 规则状态数据类（用于 UI）。 */
     public static final class RuleStatus {
-        public final HlsAdRule rule;
+        public final AdEngineRule rule;
         public final boolean enabled;
         public final boolean userDefined;
 
-        public RuleStatus(HlsAdRule rule, boolean enabled, boolean userDefined) {
+        public RuleStatus(AdEngineRule rule, boolean enabled, boolean userDefined) {
             this.rule = rule;
             this.enabled = enabled;
             this.userDefined = userDefined;
@@ -194,24 +194,24 @@ public final class HlsRuleConfig {
 
     private static String loadMergedRulesJson(Context ctx) {
         // 1. 加载 assets 规则包
-        HlsRulePackage pkg = BuiltinHlsRuleLoader.getPackage(ctx);
-        List<HlsAdRule> baseRules = pkg.getRules();
+        AdEngineRulePackage pkg = AdEngineRuleLoader.getPackage(ctx);
+        List<AdEngineRule> baseRules = pkg.getRules();
 
         // 2. 加载用户自定义规则
-        List<HlsAdRule> userRules = HlsAdRuleStore.getUserRules(ctx);
+        List<AdEngineRule> userRules = AdEngineRuleStore.getUserRules(ctx);
 
         // 3. 合并：用户规则优先（同 ID 覆盖），然后 assets 规则，最后内置默认
-        List<HlsAdRule> merged = new ArrayList<>();
+        List<AdEngineRule> merged = new ArrayList<>();
 
         // 先加内置默认规则（作为基础）
-        HlsRulePackage defaultPkg = HlsRulePackage.parse(DEFAULT_RULES_JSON);
+        AdEngineRulePackage defaultPkg = AdEngineRulePackage.parse(DEFAULT_RULES_JSON);
         if (defaultPkg.getRules() != null) {
             merged.addAll(defaultPkg.getRules());
         }
 
         // 再加 assets 规则（覆盖同 ID）
         if (baseRules != null) {
-            for (HlsAdRule r : baseRules) {
+            for (AdEngineRule r : baseRules) {
                 removeById(merged, r.getId());
                 merged.add(r);
             }
@@ -219,7 +219,7 @@ public final class HlsRuleConfig {
 
         // 最后加用户规则（最高优先级，覆盖同 ID）
         if (userRules != null) {
-            for (HlsAdRule r : userRules) {
+            for (AdEngineRule r : userRules) {
                 removeById(merged, r.getId());
                 merged.add(r);
             }
@@ -229,7 +229,7 @@ public final class HlsRuleConfig {
         return rulesToJson(merged);
     }
 
-    private static void removeById(List<HlsAdRule> list, String id) {
+    private static void removeById(List<AdEngineRule> list, String id) {
         for (int i = list.size() - 1; i >= 0; i--) {
             if (list.get(i).getId().equals(id)) {
                 list.remove(i);
@@ -237,11 +237,11 @@ public final class HlsRuleConfig {
         }
     }
 
-    private static String rulesToJson(List<HlsAdRule> rules) {
+    private static String rulesToJson(List<AdEngineRule> rules) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\"schemaVersion\":2,\"packageId\":\"marcomovie-merged\",\"version\":1,\"rules\":[");
         boolean first = true;
-        for (HlsAdRule rule : rules) {
+        for (AdEngineRule rule : rules) {
             if (!first) sb.append(',');
             first = false;
             sb.append("{\"id\":\"").append(escape(rule.getId())).append("\",");
@@ -265,14 +265,14 @@ public final class HlsRuleConfig {
         return sb.toString();
     }
 
-    private static List<HlsManifestCleaner.Rule> compileRules(String json) {
-        HlsRulePackage pkg = HlsRulePackage.parse(json);
-        List<HlsAdRule> rules = pkg.getRules();
+    private static List<AdEngineManifestCleaner.Rule> compileRules(String json) {
+        AdEngineRulePackage pkg = AdEngineRulePackage.parse(json);
+        List<AdEngineRule> rules = pkg.getRules();
         if (rules == null || rules.isEmpty()) {
             return Collections.emptyList();
         }
-        List<HlsManifestCleaner.Rule> out = new ArrayList<>();
-        for (HlsAdRule rule : rules) {
+        List<AdEngineManifestCleaner.Rule> out = new ArrayList<>();
+        for (AdEngineRule rule : rules) {
             if (!isRuleEnabledForCompile(rule)) continue;
             try {
                 out.add(rule.compile());
@@ -284,7 +284,7 @@ public final class HlsRuleConfig {
     }
 
     // 编译时使用简化的启用判断（避免循环依赖 Context）
-    private static boolean isRuleEnabledForCompile(HlsAdRule rule) {
+    private static boolean isRuleEnabledForCompile(AdEngineRule rule) {
         return rule.isEnabled() && rule.isEnabledByDefault();
     }
 
@@ -305,23 +305,23 @@ public final class HlsRuleConfig {
     }
 
     /** 获取所有规则（内置 + assets + 用户），用于 UI 显示。 */
-    public static List<HlsAdRule> getAllRules(Context ctx) {
-        List<HlsAdRule> all = new ArrayList<>();
+    public static List<AdEngineRule> getAllRules(Context ctx) {
+        List<AdEngineRule> all = new ArrayList<>();
         // 内置默认
-        HlsRulePackage defaultPkg = HlsRulePackage.parse(DEFAULT_RULES_JSON);
+        AdEngineRulePackage defaultPkg = AdEngineRulePackage.parse(DEFAULT_RULES_JSON);
         if (defaultPkg.getRules() != null) all.addAll(defaultPkg.getRules());
         // Assets
-        HlsRulePackage pkg = BuiltinHlsRuleLoader.getPackage(ctx);
+        AdEngineRulePackage pkg = AdEngineRuleLoader.getPackage(ctx);
         if (pkg.getRules() != null) {
-            for (HlsAdRule r : pkg.getRules()) {
+            for (AdEngineRule r : pkg.getRules()) {
                 removeById(all, r.getId());
                 all.add(r);
             }
         }
         // 用户
-        List<HlsAdRule> userRules = HlsAdRuleStore.getUserRules(ctx);
+        List<AdEngineRule> userRules = AdEngineRuleStore.getUserRules(ctx);
         if (userRules != null) {
-            for (HlsAdRule r : userRules) {
+            for (AdEngineRule r : userRules) {
                 removeById(all, r.getId());
                 all.add(r);
             }

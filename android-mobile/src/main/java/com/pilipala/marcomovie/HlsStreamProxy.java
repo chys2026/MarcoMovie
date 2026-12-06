@@ -38,7 +38,7 @@ public final class HlsStreamProxy {
     /** 由 MainActivity 初始化时设置，用于广告拦截统计记录。 */
     private static android.content.Context appContext;
 
-    /** 用给定 Context 初始化（与 HlsRuleConfig.init 对应）。 */
+    /** 用给定 Context 初始化（与 AdEngineConfig.init 对应）。 */
     static void initContext(android.content.Context ctx) {
         appContext = ctx;
     }
@@ -265,22 +265,22 @@ public final class HlsStreamProxy {
             lines = stripDiscontinuityAds(lines, baseUrl);
         }
         if (stripAds) {
-            List<HlsManifestCleaner.Rule> rules = HlsRuleConfig.getRules();
+            List<AdEngineManifestCleaner.Rule> rules = AdEngineConfig.getRules();
             if (!rules.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < lines.size(); i++) {
                     if (i > 0) sb.append('\n');
                     sb.append(lines.get(i));
                 }
-                HlsManifestCleaner.Result result = HlsManifestCleaner.clean(baseUrl, sb.toString(), rules);
+                AdEngineManifestCleaner.Result result = AdEngineManifestCleaner.clean(baseUrl, sb.toString(), rules);
                 if (result.changed && !result.fallback) {
                     String[] cleanedLines = result.manifest.split("\n", -1);
                     lines = new ArrayList<>(cleanedLines.length);
                     Collections.addAll(lines, cleanedLines);
                     // 记录广告拦截统计
                     if (result.removedSegmentDetails != null && getAppContext() != null) {
-                        for (HlsManifestCleaner.RemovedSegment rs : result.removedSegmentDetails) {
-                            HlsAdBlockStats.recordBlock(getAppContext(), rs.ruleId, rs.durationSec);
+                        for (AdEngineManifestCleaner.RemovedSegment rs : result.removedSegmentDetails) {
+                            AdEngineStats.recordBlock(getAppContext(), rs.ruleId, rs.durationSec);
                         }
                     }
                 }
