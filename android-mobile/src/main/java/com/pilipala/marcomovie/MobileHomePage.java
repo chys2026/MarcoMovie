@@ -683,7 +683,85 @@ final class MobileHomePage {
 
         // Full-bleed edge-to-edge stage: Hero billboard starts at physical screen y = 0 right
         // underneath the transparent status bar & floating iOS-style brand header.
-        FrameLayout page = new FrameLayout(a);
+        // 可左右滑动切换分类页面：向左滑跳到下一个分类，向右滑跳到上一个分类
+        // 垂直滚动不受影响，仅在水平滑动明显大于垂直滚动时才拦截并切换
+        FrameLayout page = new FrameLayout(a) {
+            private float startX = 0, startY = 0;
+            private boolean interceptHorizontal = false;
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX = ev.getX();
+                        startY = ev.getY();
+                        interceptHorizontal = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(ev.getX() - startX);
+                        float dy = Math.abs(ev.getY() - startY);
+                        if (!interceptHorizontal && dx > a.dp(20) && dx > dy) {
+                            interceptHorizontal = true;
+                            return true;
+                        }
+                        return false;
+                }
+                return false;
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (interceptHorizontal) {
+                    switch (ev.getActionMasked()) {
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            float endX = ev.getX();
+                            float dx = endX - startX;
+                            float threshold = a.dp(80);
+                            if (Math.abs(dx) > threshold) {
+                                int childCount = catRow.getChildCount();
+                                int currentIndex = -1;
+                                for (int i = 0; i < childCount; i++) {
+                                    View chip = catRow.getChildAt(i);
+                                    Object tag = chip.getTag();
+                                    if (tag instanceof String) {
+                                        String tagStr = (String) tag;
+                                        String id = tagStr.replace("home-tab:", "");
+                                        boolean isCurrent = id.equals("0")
+                                                ? selectedCategoryId.isEmpty()
+                                                : id.equals(selectedCategoryId);
+                                        if (isCurrent) {
+                                            currentIndex = i;
+                                            break;
+                                        }
+                                    }
+                                }
+                                int nextIndex;
+                                if (dx < 0) {
+                                    nextIndex = Math.min(currentIndex + 1, childCount - 1);
+                                } else {
+                                    nextIndex = Math.max(currentIndex - 1, 0);
+                                }
+                                if (nextIndex >= 0 && nextIndex < childCount && nextIndex != currentIndex) {
+                                    View nextChip = catRow.getChildAt(nextIndex);
+                                    Object tag = nextChip.getTag();
+                                    if (tag instanceof String) {
+                                        String tagStr = (String) tag;
+                                        String id = tagStr.replace("home-tab:", "");
+                                        selectedCategoryId = id.equals("0") ? "" : id;
+                                        curPage[0] = 1;
+                                        rebuildChips.run();
+                                        fetchListing[0].run();
+                                    }
+                                }
+                            }
+                            interceptHorizontal = false;
+                            return true;
+                    }
+                }
+                return super.onTouchEvent(ev);
+            }
+        };
         container.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
         // 1. Scrollable full-bleed content area (bottom layer)
@@ -1585,63 +1663,6 @@ final class MobileHomePage {
 
         rebuildChips.run();
         fetchListing[0].run();
-
-        // 左右滑动切换分类：向左滑跳到下一个分类，向右滑跳到上一个分类
-        final float[] startX = {0f};
-        page.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        startX[0] = event.getX();
-                        break;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        float endX = event.getX();
-                        float dx = endX - startX[0];
-                        float threshold = a.dp(80);
-                        if (Math.abs(dx) > threshold) {
-                            int childCount = catRow.getChildCount();
-                            int currentIndex = -1;
-                            for (int i = 0; i < childCount; i++) {
-                                View chip = catRow.getChildAt(i);
-                                Object tag = chip.getTag();
-                                if (tag instanceof String) {
-                                    String tagStr = (String) tag;
-                                    String id = tagStr.replace("home-tab:", "");
-                                    boolean isCurrent = id.equals("0")
-                                            ? selectedCategoryId.isEmpty()
-                                            : id.equals(selectedCategoryId);
-                                    if (isCurrent) {
-                                        currentIndex = i;
-                                        break;
-                                    }
-                                }
-                            }
-                            int nextIndex;
-                            if (dx < 0) {
-                                nextIndex = Math.min(currentIndex + 1, childCount - 1);
-                            } else {
-                                nextIndex = Math.max(currentIndex - 1, 0);
-                            }
-                            if (nextIndex >= 0 && nextIndex < childCount && nextIndex != currentIndex) {
-                                View nextChip = catRow.getChildAt(nextIndex);
-                                Object tag = nextChip.getTag();
-                                if (tag instanceof String) {
-                                    String tagStr = (String) tag;
-                                    String id = tagStr.replace("home-tab:", "");
-                                    selectedCategoryId = id.equals("0") ? "" : id;
-                                    curPage[0] = 1;
-                                    rebuildChips.run();
-                                    fetchListing[0].run();
-                                }
-                            }
-                        }
-                        break;
-                }
-                return false;
-            }
-        });
     }
 
     private static void addCatChip(
