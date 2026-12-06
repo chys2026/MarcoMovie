@@ -4854,15 +4854,14 @@ final class MobileSettingsScreen {
         } else {
             for (AdEngineConfig.RuleStatus rs : statuses) {
                 final AdEngineRule rule = rs.rule;
-                final boolean[] checked = {rs.enabled};
+                final boolean initialChecked = rs.enabled;
                 LinearLayout ruleRow = MobileSectionGroup.toggleRow(
                         a,
                         rs.userDefined ? MobileIcons.IC_PLUS : MobileIcons.IC_FILTER,
                         rs.userDefined ? TINT_TEAL : TINT_CORAL,
                         rule.getName(),
-                        checked[0],
+                        initialChecked,
                         newChecked -> {
-                            checked[0] = newChecked;
                             AdEngineConfig.setRuleEnabled(a, rule, newChecked);
                         });
                 ruleRow.setTag("rule-" + rule.getId());
