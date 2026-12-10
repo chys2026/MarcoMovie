@@ -352,7 +352,7 @@ class _TreeBuilder(HTMLParser):
             parent.text_parts.append(data)
 
 
-def _parse_html(content) -> _HtmlNode:
+def _parse_html(content, *args, **kwargs) -> _HtmlNode:
     if isinstance(content, bytes):
         content = content.decode("utf-8", errors="replace")
     builder = _TreeBuilder()
