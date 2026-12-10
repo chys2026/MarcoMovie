@@ -281,6 +281,19 @@ public final class HlsStreamProxy {
                         }
                     }
                 }
+            } else {
+                // 无规则时回退到 MBox 的少数派分片广告过滤
+                StringBuilder sb2 = new StringBuilder();
+                for (int i = 0; i < lines.size(); i++) {
+                    if (i > 0) sb2.append('\n');
+                    sb2.append(lines.get(i));
+                }
+                String purified = M3u8Purifier.removeAds(baseUrl, sb2.toString());
+                if (purified != null) {
+                    String[] cleanedLines = purified.split("\n", -1);
+                    lines = new ArrayList<>(cleanedLines.length);
+                    Collections.addAll(lines, cleanedLines);
+                }
             }
         }
         StringBuilder out = new StringBuilder(content.length() + 512);

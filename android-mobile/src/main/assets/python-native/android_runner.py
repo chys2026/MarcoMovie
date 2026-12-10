@@ -463,6 +463,7 @@ def _install_lxml_and_bs4_shims():
                 node.full_text() if method == "text" else str(node.full_text())
             )
             html_mod.fromstring = _parse_html
+            html_mod.HTMLParser = _parse_html
             lxml_pkg.etree = etree_mod
             lxml_pkg.html = html_mod
             sys.modules["lxml"] = lxml_pkg
